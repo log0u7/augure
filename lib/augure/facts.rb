@@ -20,6 +20,7 @@ module Augure
       "limited_stack" => 1, "service" => 1, "software_version" => 1,
       "remote" => 1, "verified" => 1, "win_symbol" => 2,
       "crash_site" => 1, "vuln_function" => 1, "sink" => 1, "leaked_address" => 2,
+      "has_reg_control" => 1, "has_pivot_gadget" => 1, "has_syscall_gadget" => 1,
       "plt_addr" => 2, "got_addr" => 2, "cve" => 1, "sym_addr" => 2
     }.freeze
 
@@ -50,6 +51,8 @@ module Augure
       "fmtstr_read" => %w[true false], "reloc_writable" => %w[true false],
       "dt_lazy" => %w[true false], "limited_stack" => %w[true false],
       "remote" => %w[true false], "verified" => %w[remote],
+      "has_reg_control" => %w[true false], "has_pivot_gadget" => %w[true false],
+      "has_syscall_gadget" => %w[true false],
       "return_addr_filtered" => %w[true false]
     }.freeze
 
