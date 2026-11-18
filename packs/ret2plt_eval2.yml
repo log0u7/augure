@@ -25,7 +25,7 @@ kb:
       rides in the binary.
     chain: [pop_rdi_ret, arg_cmd_string, system]
     unlocks: [flag]
-    success_rate: 0.9
+    success_rate: 0.0
 
 mcts:
   requires: []
@@ -33,7 +33,9 @@ mcts:
   terminal: true
   success: 0.85
 
-priors: [10, 1]
+# The lab has no exploit for this twin yet (mr11/mr12 pilot): the
+# [10, 1] claim was false data - neutral until measured.
+priors: [8, 8]
 
 build:
   technique: ret2plt_eval2

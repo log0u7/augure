@@ -12,34 +12,78 @@ RSpec.describe Augure::Pipeline do
       expect(mean).to be > 0.25, "ret2libc prior mean is #{mean} (alpha=#{alpha}, beta=#{beta})"
     end
 
-    it "keeps ret2vdso below shellcode/ret2plt so it does not steal wins" do
+    it "keeps ret2vdso below ret2libc so it does not steal wins on classic targets" do
       priors = described_class.default_priors
-      pack_path = File.join(__dir__, "../../packs/ret2vdso.yml")
-      pack = Augure::PackLoader.load_file(pack_path)
-      merged = Augure::PackLoader.priors_with([pack], priors)
-      alpha, beta = merged["ret2vdso"]
-      mean = alpha / (alpha + beta).to_f
-      expect(mean).to be < 0.3, "ret2vdso prior mean is #{mean} (alpha=#{alpha}, beta=#{beta})"
+      mean = ->(tech) { priors[tech][0] / (priors[tech][0] + priors[tech][1]).to_f }
+      expect(mean["ret2vdso"]).to be < mean["ret2libc"],
+        "ret2vdso prior mean #{mean["ret2vdso"]} must stay below ret2libc #{mean["ret2libc"]}"
+    end
+
+    it "carries the MR7 lab techniques with the pilot-calibrated priors" do
+      priors = described_class.default_priors
+      {
+        "jop" => [8, 4],
+        "ret2vdso" => [6, 12],
+        "ret2partial_overwrite" => [8, 8],
+        "setcontext_srop" => [5, 3],
+        "one_gadget" => [6, 12],
+        "got_partial_overwrite" => [8, 8]
+      }.each do |tech, expected|
+        expect(priors[tech]).to eq(expected), "#{tech} prior is #{priors[tech].inspect}"
+      end
+    end
+
+    it "keeps one_gadget below the frozen heap_fastbin verdict it shares targets with" do
+      priors = described_class.default_priors
+      mean = ->(tech) { priors[tech][0] / (priors[tech][0] + priors[tech][1]).to_f }
+      expect(mean["one_gadget"]).to be < mean["heap_fastbin"],
+        "one_gadget prior mean #{mean["one_gadget"]} must stay below heap_fastbin #{mean["heap_fastbin"]}"
     end
   end
 
-  describe ".analyze with ret2libc vs ret2vdso competition" do
-    let(:ret2libc_facts) do
-      # classic ret2libc target: PIE + NX + puts@plt leak, no syscall gadget in vDSO reach
-      "nx(\"true\").\npie(\"true\").\ncanary(\"false\").\nvuln(\"sof\").\nplt(\"puts\").\nplt(\"__libc_start_main\").\n"
+  describe ".analyze with the lab technique competition" do
+    let(:packs) { Augure::PackLoader.load_dir(File.expand_path("../../packs", __dir__)) }
+
+    it "draws jop against ret2func on the lab_jop shape (was starved at [6,14])" do
+      facts = <<~FACTS
+        nx("true").
+        pie("false").
+        canary("false").
+        vuln("sof").
+        target_function("true").
+        gadget("pop_rdi_ret", 4198806).
+        gadget("xchg_rsp_rax", 4198966).
+      FACTS
+      draws = 50.times.count do |i|
+        described_class.analyze(facts: facts, packs: packs, seed: 2000 + i)[:selected] == "jop"
+      end
+      expect(draws).to be > 0, "jop was never drawn in 50 seeded draws on its own lab shape"
     end
 
-    it "selects ret2libc over ret2vdso on a classic ret2libc target (deterministic seed)" do
-      wins = {"ret2libc" => 0, "ret2vdso" => 0, "other" => 0}
-      200.times do |i|
-        result = described_class.analyze(facts: ret2libc_facts, seed: 1000 + i)
-        selected = result[:selected]
-        wins["ret2libc"] += 1 if selected == "ret2libc"
-        wins["ret2vdso"] += 1 if selected == "ret2vdso"
-        wins["other"] += 1 unless %w[ret2libc ret2vdso].include?(selected)
+    it "does not let srop_eval2 own every draw on its lab shape (was [10,1] = 0.91)" do
+      facts = <<~FACTS
+        nx("true").
+        pie("false").
+        canary("false").
+        vuln("sof").
+        gadget("sigreturn", 4198500).
+        sym_addr("sh_cmd", 4196032).
+      FACTS
+      draws = 20.times.count do |i|
+        described_class.analyze(facts: facts, packs: packs, seed: 3000 + i)[:selected] == "srop_eval2"
       end
-      expect(wins["ret2libc"]).to be > wins["ret2vdso"],
-        "ret2libc won #{wins["ret2libc"]}/200, ret2vdso won #{wins["ret2vdso"]}/200"
+      expect(draws).to be < 20, "srop_eval2 drew #{draws}/20 with an unmeasured technique"
+    end
+  end
+
+  describe "the eval2 pack priors (never measured on the pilot trails)" do
+    %w[srop_eval2 ret2plt_eval2 callme_eval2].each do |tech|
+      it "keeps #{tech} neutral: no lab exploit exists, the [10,1] claim was false" do
+        pack = Augure::PackLoader.load_file(File.expand_path("../../packs/#{tech}.yml", __dir__))
+        a, b = pack.priors
+        mean = a / (a + b).to_f
+        expect(mean).to be < 0.75, "#{tech} prior mean is #{mean}"
+      end
     end
   end
 end

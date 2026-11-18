@@ -27,6 +27,16 @@ module Augure
     "fmtstr_leak" => [13, 7],   # leaks are enablers: they defeat PIE/canary
     "ret2csu" => [14, 6],       # reliable when the csu gadgets exist
     "stack_pivot" => [13, 7],   # required under stack-space constraints
-    "got_overwrite" => [13, 7]  # partial RELRO makes GOT redirection cheap
+    "got_overwrite" => [13, 7], # partial RELRO makes GOT redirection cheap
+    # The MR7 lab techniques (trails pilot mr11/mr12): the AG simulation
+    # never scored them. Authored from what the pilot measured - the lab
+    # flagged routes starvation kept undrawn, so the priors state the
+    # pilot observation, not the write-ups claims.
+    "jop" => [8, 4],                   # the lab flagged the route: applicable, starved at [6,14]
+    "ret2vdso" => [6, 12],             # applicable, never drawn: capped below ret2libc leak-first mean
+    "ret2partial_overwrite" => [8, 8], # applicable, never measured on the pilot
+    "setcontext_srop" => [5, 3],       # the lab flagged 1/9: the frame needs the exact sym tail
+    "one_gadget" => [6, 12],           # applicable, never measured: capped below the frozen heap verdicts
+    "got_partial_overwrite" => [8, 8]  # applicable, never measured on the pilot
   }.freeze
 end

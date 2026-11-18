@@ -36,6 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The MR7 lab priors are honest now: the six lab techniques (jop,
+  ret2vdso, ret2partial_overwrite, setcontext_srop, one_gadget,
+  got_partial_overwrite) join the EXTENDED_PRIORS table as authored
+  constants calibrated on the mr11/mr12 pilot trails - the AG table is
+  untouched. The eval2 twin packs stop claiming an unmeasured 0.9: no
+  lab exploit exists for srop_eval2/ret2plt_eval2/callme_eval2, so
+  their kb success_rate drops to 0.0 and their priors go neutral
+  ([8, 8]) until the lab produces one.
+
 - The fuzzer clamps RLIMIT_CORE on every spawn: a piped
   systemd-coredump pattern ignores a 0 limit and cost ~0.5s per crash,
   turning every crash sweep into minutes.
