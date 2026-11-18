@@ -71,15 +71,25 @@ module Augure
       packs
     end
 
-    # Pack priors fill the gaps: a taught technique starts on its
-    # authored prior, but a base table entry (outcome-adapted or
-    # consumer-provided) always wins - the loop stays able to learn.
+    # Pack priors are the specialist claim: when a pack declares priors
+    # for its technique, that claim REPLACES the generic base entry
+    # (AG/EXTENDED) - last-wins, the taught family outranks the generic
+    # draw instead of being silently ignored. The KB pseudo-counts stay
+    # the measurement layer: when the KB holds a rate for the technique,
+    # it stacks on top of the winning authored prior, pack included -
+    # the loop stays able to learn. (Before: `unless merged.key?` made
+    # every base-declared pack prior dead data - the mr15 trails diag.)
     def priors_with(packs, base)
       return base if packs.nil? || packs.empty?
 
+      kb = KnowledgeBase.priors
       merged = base.transform_values(&:dup)
       packs.each do |pack|
-        merged[pack.technique] = pack.priors.dup unless merged.key?(pack.technique)
+        entry = pack.priors.dup
+        counts = kb[pack.technique]
+        entry[0] += counts[0]
+        entry[1] += counts[1]
+        merged[pack.technique] = entry
       end
       merged
     end
