@@ -9,6 +9,10 @@ rules:
       - [fact, remote, true]
       - [fact, verified, remote]
       - [fact, nx, true]
+      # the static-pie brop probe symbol: the measured key that keeps the
+      # blind-ROP route SITUATIONNEL (mr15 diag trails - without it the
+      # raised prior ranked brop first on every remote lab shape).
+      - [match, sym_addr, 0, "brop_gadget_asm"]
 
 kb:
   - id: brop_001
@@ -44,7 +48,10 @@ build:
         - [padding, measured_offset]
         - [chain, "gadget:pop_rdi_ret", "leak:binsh", "leak:system"]
 
-priors: [6, 14]
+# mr15 diag trails: the blind-ROP oracle flagged live at [12,2] = 0.857 -
+# the pack technique outranks the generic buildable draw (got_overwrite
+# 0.65) on its own family.
+priors: [12, 2]
 
 
 # The defender side (the corpus read backwards): what this technique

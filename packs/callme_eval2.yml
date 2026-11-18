@@ -29,9 +29,10 @@ mcts:
   terminal: true
   success: 0.85
 
-# The lab has no exploit for this twin yet (mr11/mr12 pilot): the
-# [10, 1] claim was false data - neutral until measured.
-priors: [8, 8]
+# mr15 diag trails: the vault chain build is reproducible (exit=0) on the
+# family - the [10, 1] false claim stays retired, but the measured claim
+# now outranks the generic draw (got_overwrite 0.65) on its own shape.
+priors: [12, 2]
 
 build:
   technique: callme_eval2

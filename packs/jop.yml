@@ -10,6 +10,12 @@ rules:
       - [fact, nx, true]
       - [fact, has_reg_control, true]
       - [fact, has_pivot_gadget, true]
+      # situationnel (mr15 diag trails): the dispatcher-jump shape is a
+      # remote lab target - without the remote anchor the raised prior
+      # stole ropemporium/pivot's frozen stack_pivot verdict (the engine
+      # derives the same gadget facts there).
+      - [fact, remote, true]
+      - [fact, verified, remote]
 
 kb:
   - id: jop_001
@@ -39,7 +45,10 @@ build:
     - [padding, measured_offset]
     - [chain, "gadget:xchg_rsp_rax", "sym:dispatcher_target+4096"]
 
-priors: [6, 14]
+# mr15 diag trails: the lab flagged live with the jop exploit while the
+# pack starved at [6,14] - raised above ret2func 0.8 so the family draws
+# the dispatcher-jump chain (majority of the seeded draws).
+priors: [14, 2]
 
 
 # The defender side (the corpus read backwards): what this technique

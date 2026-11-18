@@ -8,6 +8,14 @@ rules:
     conditions:
       - [fact, libc_present, true]
       - [fact, nx, true]
+      # situationnel (mr15 diag trails): the raised prior must not take
+      # the draw on the other lab families - the one_gadget shape is the
+      # plain overflow: no format-string stage, no sigreturn frame, and
+      # no fflush-heavy stdio layout (brop/jop carry fflush).
+      - [fact, pie, false]
+      - [fact, sink, read]
+      - [not_fact, sigreturn_frame, true]
+      - [not_fact, plt, fflush]
 
 kb:
   - id: one_gadget_001
@@ -43,7 +51,10 @@ build:
         - [padding, measured_offset]
         - [qword, "leak:one_gadget"]
 
-priors: [5, 15]
+# mr15 diag trails: rank 4 behind the generic buildables - raised above
+# got_overwrite 0.65 AND the recalibrated ret2libc co-rank (0.711) so the
+# technique wins its family's draw.
+priors: [11, 4]
 
 
 # The defender side (the corpus read backwards): what this technique

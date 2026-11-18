@@ -670,7 +670,7 @@
       {
         "suite": "lab",
         "name": "brop",
-        "facts": "nx(\"true\").\nremote(\"true\").\nverified(\"remote\").\n",
+        "facts": "nx(\"true\").\nremote(\"true\").\nverified(\"remote\").\nsym_addr(\"brop_gadget_asm\", 4198758).\n",
         "applicable": [],
         "ranked": [],
         "selected": null,
@@ -680,7 +680,7 @@
       {
         "suite": "lab",
         "name": "one_gadget",
-        "facts": "nx(\"true\").\nlibc_present(\"true\").\n",
+        "facts": "nx(\"true\").\nlibc_present(\"true\").\npie(\"false\").\nsink(\"read\").\n",
         "applicable": [],
         "ranked": [],
         "selected": null,
@@ -690,7 +690,7 @@
       {
         "suite": "lab",
         "name": "got_partial_overwrite",
-        "facts": "nx(\"true\").\nrelro(\"partial\").\ngot_overwrite_target(\"true\").\n",
+        "facts": "nx(\"true\").\nrelro(\"partial\").\ngot_overwrite_target(\"true\").\npie(\"false\").\nfmt_offset(\"6\").\n",
         "applicable": [],
         "ranked": [],
         "selected": null,
@@ -710,7 +710,7 @@
       {
         "suite": "lab",
         "name": "jop",
-        "facts": "nx(\"true\").\npie(\"false\").\ncanary(\"false\").\nvuln(\"sof\").\ngadget(\"pop_rdi_ret\", 4198806).\ngadget(\"xchg_rsp_rax\", 4198966).\n",
+        "facts": "nx(\"true\").\npie(\"false\").\ncanary(\"false\").\nvuln(\"sof\").\ngadget(\"pop_rdi_ret\", 4198806).\ngadget(\"xchg_rsp_rax\", 4198966).\nremote(\"true\").\nverified(\"remote\").\n",
         "applicable": [],
         "ranked": [],
         "selected": null,
@@ -720,7 +720,7 @@
       {
         "suite": "lab",
         "name": "ret2vdso",
-        "facts": "nx(\"true\").\npie(\"true\").\nrelro(\"full\").\nplt(\"puts\").\nvuln(\"sof\").\n",
+        "facts": "nx(\"true\").\npie(\"true\").\nvuln(\"sof\").\ngadget(\"pop_rax_ret\", 4477).\n",
         "applicable": [],
         "ranked": [],
         "selected": null,

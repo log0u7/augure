@@ -36,7 +36,10 @@ mcts:
   terminal: true
   success: 0.45
 
-priors: [6, 14]
+# mr15 diag trails: rank 3-5 behind the generic buildables on both orw
+# shapes (execve measured DEAD under seccomp) - raised above
+# got_overwrite 0.65 so the family draws the open/read/write chain.
+priors: [12, 4]
 
 build:
   technique: orw

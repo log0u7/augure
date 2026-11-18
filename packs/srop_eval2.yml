@@ -35,7 +35,10 @@ mcts:
 
 # The lab has no exploit for this twin yet (mr11/mr12 pilot): the
 # [10, 1] claim was false data - neutral until measured.
-priors: [8, 8]
+# mr15 diag trails: rank 5 behind the generic buildables - raised above
+# got_overwrite 0.65 AND the ret2libc co-rank (0.711) so both srop-eval
+# shapes draw the sigreturn frame.
+priors: [12, 4]
 
 build:
   technique: srop_eval2

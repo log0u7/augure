@@ -52,7 +52,10 @@ mcts:
   terminal: true
   success: 0.45
 
-priors: [6, 14]
+# mr15 diag trails: rank 4 behind got_partial_overwrite on the heap
+# target - raised above the sharpened co-ranks (got_overwrite 0.65) so
+# the heap family draws the tcache route.
+priors: [12, 4]
 
 
 # The defender side (the corpus read backwards): what this technique

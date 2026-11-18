@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The family-specialist pack priors raised from the mr15 diag trails
+  (2026-11-18): brop [12,2], one_gadget [11,4], got_partial_overwrite
+  [12,4], ret2vdso [12,4], orw [12,4], uaf_tcache [12,4], callme_eval2
+  [12,2], srop_eval2 [12,4], jop [14,2] - with the last-wins merge the
+  pack technique now outranks the generic buildable draw on its own
+  family. The loose pack rules gained the measured situation keys
+  (brop_gadget_asm symbol, pie/sink/fflush/sigreturn_frame differentials,
+  fmt_offset 6, pop_rax_ret, remote+verified) so the raised priors stay
+  family-scoped instead of stealing draws across families (the corpus
+  guard refused the unscoped table: ropemporium/pivot, pwnable/unlink and
+  the heap shapes). The lab corpus entries carry the measured fact shapes
+  now - the curated freeze predated the mr15 diag.
+
 ### Added
 
 - The profiler derives the got_overwrite_target fact from the

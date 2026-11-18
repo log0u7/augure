@@ -9,6 +9,12 @@ rules:
       - [fact, vuln, sof]
       - [fact, nx, true]
       - [fact, pie, true]
+      # situationnel (mr15 diag trails): the vDSO route needs the rax
+      # setup gadget the syscall hop rides, and must not steal the draw
+      # on the sigreturn-frame families (ret2partial_overwrite carries
+      # both pie and a frame).
+      - [match, gadget, 0, "pop_rax_ret"]
+      - [not_fact, sigreturn_frame, true]
 
 kb:
   - id: ret2vdso_001
@@ -48,7 +54,10 @@ build:
         - [chain, "gadget:pop_rdi_rsi_rdx_ret", "leak:sh_cmd", "const:0",
            "const:0", "gadget:pop_rax_ret", "const:59", "leak:vdso_syscall"]
 
-priors: [1, 5]
+# mr15 diag trails: [1,5] lost the draw against everything once the
+# last-wins fix landed it - raised above the ret2libc co-rank (0.711) and
+# got_overwrite 0.65 so the family draws ret2vdso.
+priors: [12, 4]
 
 
 # The defender side (the corpus read backwards): what this technique

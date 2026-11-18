@@ -48,10 +48,11 @@ RSpec.describe "the shipped technique packs" do
     "house_force" => %{vuln("heap").\nallocator("dlmalloc").},
     "house_botcake" => %{vuln("heap").\nallocator("tcache").\nglibc_minor(31).},
     "ret2dlresolve_x86" => %{dt_lazy("true").\nreloc_writable("true").\npie("false").},
-    "got_partial_overwrite" => %{relro("partial").\ngot_overwrite_target("true").},
-    "brop" => %{remote("true").\nverified("remote").\nnx("true").},
-    "ret2partial_overwrite" => %{pie("true").\nvuln("sof").\ncanary("false").},
-    "one_gadget" => %{libc_present("true").\nnx("true").},
+    # the measured mr15 lab shapes (the raised priors key on them)
+    "got_partial_overwrite" => %{relro("partial").\ngot_overwrite_target("true").\npie("false").\nvuln("fmtstr").\nfmtstr_read("true").\nfmt_offset("6").\n},
+    "brop" => %{remote("true").\nverified("remote").\nnx("true").\nsym_addr("brop_gadget_asm", 4198758).},
+    "ret2partial_overwrite" => %{pie("true").\nvuln("sof").\ncanary("false").\n},
+    "one_gadget" => %{libc_present("true").\nnx("true").\npie("false").\nsink("read").\n},
     "ret2plt_eval2" => %{vuln("sof").\nnx("true").\npie("false").\nplt("system").\nsym_addr("arg_cmd", 4196032).},
     "srop_eval2" => %{vuln("sof").\nnx("true").\npie("false").\ngadget("sigreturn", 4198846).\nsym_addr("sh_cmd", 4210744).}
   }.each do |technique, facts|

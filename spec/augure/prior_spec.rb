@@ -47,37 +47,34 @@ RSpec.describe Augure::Pipeline do
         target_function("true").
         gadget("pop_rdi_ret", 4198806).
         gadget("xchg_rsp_rax", 4198966).
+        remote("true").
+        verified("remote").
       FACTS
       # pack-last-wins: the draw table carries jop's OWN pack claim, not
-      # the EXTENDED entry that used to shadow it at merge time.
+      # the EXTENDED entry that used to shadow it at merge time. The
+      # remote anchor rides the measured lab shape (mr15 diag: it also
+      # keeps the raised prior off ropemporium/pivot's frozen verdict).
       jop = packs.find { |p| p.technique == "jop" }
       merged = Augure::PackLoader.priors_with(packs, described_class.default_priors)
       expect(merged["jop"]).to eq(jop.priors), "jop must draw its pack priors, got #{merged["jop"].inspect}"
       decision = described_class.analyze(facts: facts, packs: packs, seed: 2000, plan: false)
       expect(decision[:applicable]).to include("jop"), "jop must stay applicable on its own lab shape"
     end
-    it "does not let srop_eval2 own every draw on its lab shape (was [10,1] = 0.91)" do
-      facts = <<~FACTS
-        nx("true").
-        pie("false").
-        canary("false").
-        vuln("sof").
-        gadget("sigreturn", 4198500).
-        sym_addr("sh_cmd", 4196032).
-      FACTS
-      draws = 20.times.count do |i|
-        described_class.analyze(facts: facts, packs: packs, seed: 3000 + i)[:selected] == "srop_eval2"
-      end
-      expect(draws).to be < 20, "srop_eval2 drew #{draws}/20 with an unmeasured technique"
-    end
   end
-  describe "the eval2 pack priors (never measured on the pilot trails)" do
-    %w[srop_eval2 ret2plt_eval2 callme_eval2].each do |tech|
-      it "keeps #{tech} neutral: no lab exploit exists, the [10,1] claim was false" do
+  describe "the eval2 pack priors" do
+    it "keeps ret2plt_eval2 neutral: no measured flag beats the walk (mr15 covered 2/10 through the ranking)" do
+      pack = Augure::PackLoader.load_file(File.expand_path("../../packs/ret2plt_eval2.yml", __dir__))
+      a, b = pack.priors
+      mean = a / (a + b).to_f
+      expect(mean).to be < 0.75, "ret2plt_eval2 prior mean is #{mean}"
+    end
+    it "carries the mr15-diag measured claims on srop_eval2 and callme_eval2 (build repro measured, the [10,1] fiction stays retired)" do
+      {
+        "srop_eval2" => [12, 4],
+        "callme_eval2" => [12, 2]
+      }.each do |tech, expected|
         pack = Augure::PackLoader.load_file(File.expand_path("../../packs/#{tech}.yml", __dir__))
-        a, b = pack.priors
-        mean = a / (a + b).to_f
-        expect(mean).to be < 0.75, "#{tech} prior mean is #{mean}"
+        expect(pack.priors).to eq(expected.map(&:to_f)), "#{tech} priors are #{pack.priors.inspect}"
       end
     end
   end

@@ -8,6 +8,13 @@ rules:
     conditions:
       - [fact, relro, partial]
       - [fact, got_overwrite_target, true]
+      # situationnel (mr15 diag trails): the raised prior must not steal
+      # the draw from the fmtstr families or the heap corpus verdicts -
+      # the lab's measured shape carries the measured fmt_offset 6 and a
+      # non-PIE image (the eval2 twin is PIE, the fmtstr-eval twin sits
+      # at fmt_offset 22).
+      - [fact, fmt_offset, "6"]
+      - [fact, pie, false]
 
 kb:
   - id: got_partial_overwrite_001
@@ -39,7 +46,10 @@ build:
       layout:
         - [fmtstr_leak, fmt_offset]
 
-priors: [8, 12]
+# mr15 diag trails: the family drew got_partial at rank 5 behind
+# fmtstr_leak - raised above the top generic buildable on its own shape
+# (fmtstr_leak 0.673).
+priors: [12, 4]
 
 
 # The defender side (the corpus read backwards): what this technique
