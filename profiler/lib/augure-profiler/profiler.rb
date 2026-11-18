@@ -113,6 +113,11 @@ module AugureProfiler
       facts.add("nx", exec_stack? ? "false" : "true")
       facts.add("pie", (@elf.header.type.to_s == ET_DYN) ? "true" : "false")
       facts.add("relro", relro_state)
+      # The GOT overwrite opportunity: live PLT entries to redirect and
+      # a GOT full RELRO has not sealed. The got_overwrite family and
+      # the got_partial_overwrite pack gate on this fact - the profiler
+      # derives it from the checksec, like fmtstr_read from the frame.
+      facts.add("got_overwrite_target", (relro_state == "full" || !dynamic_linked?) ? "false" : "true")
       # dynamic linking = libc in the address space (one_gadget,
       # setcontext_srop want it stated, not inferred)
       facts.add("libc_present", "true") if dynamic_linked?

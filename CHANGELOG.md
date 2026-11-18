@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The profiler derives the got_overwrite_target fact from the
+  checksec: a writable GOT (partial/none RELRO) carrying live PLT
+  entries states the fact the got_overwrite family and the
+  got_partial_overwrite pack gate on - previously those packs could
+  never fire off profiler facts alone.
+
 - The MR7 lab suite in the corpus: seven entries (brop, one_gadget,
   got_partial_overwrite, ret2partial_overwrite, jop, ret2vdso,
   setcontext_srop), each with a pack_verdict - with the packs loaded,
