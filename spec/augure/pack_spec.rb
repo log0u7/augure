@@ -182,7 +182,7 @@ RSpec.describe Augure::Pack do
 
     it "rejects not_fact on derived relations (stratification)" do
       bad = pack_yaml
-      bad["rules"][0]["conditions"][0] = %w[not_fact has_reg_control true]
+      bad["rules"][0]["conditions"][0] = %w[not_fact has_write_primitive true]
       expect { described_class.load_hash(bad) }
         .to raise_error(Augure::PackError, /stratification/)
     end
