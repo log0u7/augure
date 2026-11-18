@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- got_overwrite no longer dominates the ranking (mr18-10rep diag,
+  2026-11-18): the technique has no exploit in the ronin repos and no
+  build layout, so a rank 0 it held was a dead attempt 0 on four
+  families (setcontext_srop, ret2libc-eval, ret2libc-eval2, srop-eval).
+  Its EXTENDED prior dropped [13,7] to [5,19] (mean 0.65 to 0.338,
+  below the buildable draw) and the frozen corpus moved with it:
+  meta.priors resynced, protostar/format4 and phoenix/format-four now
+  draw fmtstr_write (the same documented %n-on-GOT path, truth updated
+  with the justification). The setcontext_srop pack raised to [12,6]
+  (above srop 0.5, below srop_eval2 0.75) and its rule refuses the
+  strcpy sink - the frame is NUL-heavy by construction, the same
+  structural constraint srop_eval2 already carries - so the strcpy
+  twin (srop-eval) draws the generic srop. The four families now head
+  a realizable technique: setcontext_srop, ret2libc, ret2libc,
+  srop.
+
 - The family-specialist pack priors raised from the mr15 diag trails
   (2026-11-18): brop [12,2], one_gadget [11,4], got_partial_overwrite
   [12,4], ret2vdso [12,4], orw [12,4], uaf_tcache [12,4], callme_eval2

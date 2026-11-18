@@ -9,6 +9,13 @@ rules:
       - [fact, libc_present, true]
       - [fact, sigreturn_frame, true]
       - [fact, has_syscall_gadget, true]
+      # the strcpy channel cannot carry this frame (structural, same
+      # constraint as srop_eval2): the copy stops at the first NUL and
+      # the frame's zeroed gregs are NUL-heavy by construction - the
+      # mr18 diag: the pack drew the strcpy twin srop-eval and the
+      # build would die on the NUL gate, so the rule refuses the
+      # channel up front and the shape draws the generic srop instead.
+      - [not_fact, sink, strcpy]
 
 kb:
   - id: setcontext_srop_001
@@ -61,7 +68,12 @@ build:
            "const:0", "const:0", "const:0", "const:0", "const:0",
            "const:0", "const:0", "const:0"]
 
-priors: [7, 13]
+# mr18 diag: raised above the generic buildables on its own family -
+# srop 0.5, rop 0.488, ret2libc 0.358 and the demoted got_overwrite
+# (0.338, no exploit, no build layout) - while staying under srop_eval2
+# 0.75, which owns the memcpy twin (srop-eval2). The strcpy twin
+# (srop-eval) is refused by the rule above and draws the generic srop.
+priors: [12, 6]
 
 
 # The defender side (the corpus read backwards): what this technique

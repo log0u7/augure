@@ -63,7 +63,7 @@ mcts:
   success: 0.45
 
 # mr15 diag trails: rank 4 behind got_partial_overwrite on the heap
-# target - raised above the sharpened co-ranks (got_overwrite 0.65) so
+# target - raised above the sharpened co-ranks (got_overwrite 0.34 (demoted in mr18: no exploit, no build layout)) so
 # the heap family draws the tcache route.
 priors: [12, 4]
 

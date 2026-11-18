@@ -56,7 +56,7 @@ build:
 
 # mr15 diag trails: [1,5] lost the draw against everything once the
 # last-wins fix landed it - raised above the ret2libc co-rank (0.711) and
-# got_overwrite 0.65 so the family draws ret2vdso.
+# got_overwrite 0.34 (demoted in mr18: no exploit, no build layout) so the family draws ret2vdso.
 priors: [12, 4]
 
 

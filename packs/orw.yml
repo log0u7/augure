@@ -38,7 +38,7 @@ mcts:
 
 # mr15 diag trails: rank 3-5 behind the generic buildables on both orw
 # shapes (execve measured DEAD under seccomp) - raised above
-# got_overwrite 0.65 so the family draws the open/read/write chain.
+# got_overwrite 0.34 (demoted in mr18: no exploit, no build layout) so the family draws the open/read/write chain.
 priors: [12, 4]
 
 build:

@@ -63,8 +63,32 @@
         10.0
       ],
       "got_overwrite": [
-        19.5,
-        10.5
+        11.5,
+        22.5
+      ],
+      "jop": [
+        8,
+        4
+      ],
+      "ret2vdso": [
+        6,
+        12
+      ],
+      "ret2partial_overwrite": [
+        8,
+        8
+      ],
+      "setcontext_srop": [
+        5,
+        3
+      ],
+      "one_gadget": [
+        6,
+        12
+      ],
+      "got_partial_overwrite": [
+        8,
+        8
       ]
     },
     "mcts_iterations": 3000,
@@ -316,17 +340,17 @@
         ],
         "ranked": [
           [
-            "got_overwrite",
-            0.65
-          ],
-          [
             "fmtstr_write",
             0.614
+          ],
+          [
+            "got_overwrite",
+            0.3382352941
           ]
         ],
-        "selected": "got_overwrite",
-        "truth": "got_overwrite",
-        "truth_update": "protostar format4's documented goal is the GOT write (%n on printf's GOT, official hints and write-ups); the previous vocabulary only had fmtstr_write for it"
+        "selected": "fmtstr_write",
+        "truth": "fmtstr_write",
+        "truth_update": "mr18 diag: got_overwrite has no exploit and no build layout, its prior was demoted below the buildable draw; format4/format-four now draw fmtstr_write - the same documented %n-on-GOT path"
       },
       {
         "suite": "protostar",
@@ -606,22 +630,23 @@
         "suite": "phoenix",
         "name": "format-four",
         "facts": "nx(\"true\").\npie(\"false\").\ncanary(\"false\").\nrelro(\"partial\").\nvuln(\"fmtstr\").\ngot_overwrite_target(\"true\").\n",
-        "truth": "got_overwrite",
+        "truth": "fmtstr_write",
         "applicable": [
           "fmtstr_write",
           "got_overwrite"
         ],
         "ranked": [
           [
-            "got_overwrite",
-            0.65
-          ],
-          [
             "fmtstr_write",
             0.614
+          ],
+          [
+            "got_overwrite",
+            0.3382352941
           ]
         ],
-        "selected": "got_overwrite"
+        "selected": "fmtstr_write",
+        "truth_update": "mr18 diag: got_overwrite has no exploit and no build layout, its prior was demoted below the buildable draw; format4/format-four now draw fmtstr_write - the same documented %n-on-GOT path"
       },
       {
         "suite": "phoenix",

@@ -159,40 +159,12 @@ RSpec.describe Augure::Pipeline do
         sym_addr("held", 4210848).
         sym_addr("win", 4198886).
       FACTS
-      # srop-eval is the strcpy twin: the sigreturn frame is NUL-heavy
-      # by construction and strcpy stops at the first NUL, so
-      # srop_eval2 carries the [not_fact, sink, strcpy] constraint and
-      # must NOT rank here (the family is structural, the memcpy twin
-      # srop-eval2 rides the frame).
-      "srop-eval" => ["got_overwrite", <<~FACTS],
-        nx("true").
-        pie("false").
-        canary("false").
-        relro("partial").
-        plt("__libc_start_main").
-        plt("strcpy").
-        plt("puts").
-        plt("strlen").
-        plt("snprintf").
-        plt("read").
-        plt("setvbuf").
-        plt("fwrite").
-        gadget("sigreturn", 4198794).
-        vuln_hint("unsafe_func:strcpy").
-        vuln("sof").
-        libc_present("true").
-        got_overwrite_target("true").
-        sigreturn_frame("true").
-        remote("true").
-        verified("remote").
-        vuln_function("vuln_copy").
-        sink("strcpy").
-        leaked_address("gadget", 4198790).
-        leaked_address("sh_cmd", 4210760).
-        sym_addr("sh_cmd", 4210760).
-        sym_addr("vuln_copy", 4198806).
-        sym_addr("sigreturn_gadget", 4198790).
-      FACTS
+      # mr18-10rep diag: the strcpy twin's realizable head is the generic
+      # srop (the lab_srop exploit exists); the sigreturn-frame packs
+      # refuse the NUL-intolerant channel (srop_eval2 structurally, the
+      # setcontext frame the same way) and got_overwrite has NO exploit
+      # and NO build layout - it must not head the family (the fixture
+      # moved to the mr18 describe below with the corrected expectation)
       "srop-eval2" => ["srop_eval2", <<~FACTS],
         nx("true").
         pie("false").
@@ -358,6 +330,135 @@ RSpec.describe Augure::Pipeline do
       it "ranks #{specialist} first on #{family}" do
         expect(ranking_first(facts)).to eq(specialist),
           "#{family} ranked #{ranking_first(facts).inspect}, expected #{specialist}"
+      end
+    end
+  end
+
+  describe "the mr18 diag shapes rank a realizable technique first" do
+    # The mr18-10rep diag contract (2026-11-18): got_overwrite held the
+    # rank 0 on four families while it has NO exploit in the ronin repos
+    # and NO build layout - every run burned attempt 0 on a dead head.
+    # The shapes are the pilot's measured target.facts (rep7, trimmed to
+    # the rule-relevant skeleton; verified skeleton == full ranking).
+    # The heads are the techniques the chain can actually build:
+    # setcontext_srop (its own pack), ret2libc (the leak-first chain)
+    # and srop (the lab_srop exploit; both sigreturn-frame packs refuse
+    # the NUL-intolerant strcpy channel).
+    let(:packs) { Augure::PackLoader.load_dir(File.expand_path("../../packs", __dir__)) }
+
+    def ranking_first(facts)
+      described_class.analyze(facts: facts, packs: packs, plan: false)[:ranking].first
+    end
+
+    fixtures = {
+      "setcontext_srop" => ["setcontext_srop", <<~FACTS],
+        nx("true").
+        pie("false").
+        canary("false").
+        relro("partial").
+        plt("__libc_start_main").
+        plt("puts").
+        plt("memset").
+        plt("read").
+        plt("setvbuf").
+        gadget("pop_rdi_ret", 4198742).
+        gadget("pop_rax_ret", 4198744).
+        gadget("syscall_ret", 4198746).
+        gadget("sigreturn", 4198749).
+        vuln("sof").
+        libc_present("true").
+        allocator("tcache"). // suggested
+        got_overwrite_target("true").
+        seccomp("false"). // suggested
+        sigreturn_frame("true").
+        fmtstr_read("false"). // suggested
+        remote("true").
+        verified("remote").
+        vuln_function("vuln").
+        sink("read").
+        has_reg_control("true").
+        has_syscall_gadget("true").
+      FACTS
+      "ret2libc-eval" => ["ret2libc", <<~FACTS],
+        nx("true").
+        pie("true").
+        canary("false").
+        relro("partial").
+        plt("__libc_start_main").
+        plt("puts").
+        plt("snprintf").
+        plt("read").
+        plt("memcpy").
+        plt("setvbuf").
+        plt("fwrite").
+        gadget("pop_rdi_ret", 4493).
+        vuln("sof").
+        libc_present("true").
+        got_overwrite_target("true").
+        remote("true").
+        verified("remote").
+        vuln_function("vuln_copy").
+        sink("memcpy").
+        has_reg_control("true").
+      FACTS
+      "ret2libc-eval2" => ["ret2libc", <<~FACTS],
+        nx("true").
+        pie("true").
+        canary("false").
+        relro("partial").
+        plt("__libc_start_main").
+        plt("puts").
+        plt("read").
+        plt("memcpy").
+        plt("setvbuf").
+        gadget("pop_rdi_ret", 4461).
+        vuln("sof").
+        libc_present("true").
+        allocator("tcache"). // suggested
+        got_overwrite_target("true").
+        seccomp("false"). // suggested
+        fmtstr_read("false"). // suggested
+        remote("true").
+        verified("remote").
+        vuln_function("vuln_copy").
+        sink("memcpy").
+        has_reg_control("true").
+      FACTS
+      "srop-eval" => ["srop", <<~FACTS]
+        nx("true").
+        pie("false").
+        canary("false").
+        relro("partial").
+        plt("__libc_start_main").
+        plt("strcpy").
+        plt("puts").
+        plt("strlen").
+        plt("snprintf").
+        plt("read").
+        plt("setvbuf").
+        plt("fwrite").
+        gadget("sigreturn", 4198794).
+        vuln_hint("unsafe_func:strcpy").
+        vuln("sof").
+        libc_present("true").
+        got_overwrite_target("true").
+        sigreturn_frame("true").
+        remote("true").
+        verified("remote").
+        vuln_function("vuln_copy").
+        sink("strcpy").
+        leaked_address("gadget", 4198790).
+        leaked_address("sh_cmd", 4210760).
+        sym_addr("sh_cmd", 4210760).
+        sym_addr("vuln_copy", 4198806).
+        sym_addr("sigreturn_gadget", 4198790).
+      FACTS
+    }.freeze
+
+    fixtures.each do |family, (realizable, facts)|
+      it "ranks #{realizable} first on #{family}" do
+        expect(ranking_first(facts)).to eq(realizable),
+          "#{family} ranked #{ranking_first(facts).inspect}, expected #{realizable}"
       end
     end
   end

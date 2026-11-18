@@ -52,7 +52,7 @@ build:
         - [qword, "leak:one_gadget"]
 
 # mr15 diag trails: rank 4 behind the generic buildables - raised above
-# got_overwrite 0.65 AND the recalibrated ret2libc co-rank (0.711) so the
+# got_overwrite 0.34 (demoted in mr18: no exploit, no build layout) AND the recalibrated ret2libc co-rank (0.711) so the
 # technique wins its family's draw.
 priors: [11, 4]
 

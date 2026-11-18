@@ -31,7 +31,7 @@ mcts:
 
 # mr15 diag trails: the vault chain build is reproducible (exit=0) on the
 # family - the [10, 1] false claim stays retired, but the measured claim
-# now outranks the generic draw (got_overwrite 0.65) on its own shape.
+# now outranks the generic draw (got_overwrite 0.34 (demoted in mr18: no exploit, no build layout)) on its own shape.
 priors: [12, 2]
 
 build:

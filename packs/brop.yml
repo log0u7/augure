@@ -50,7 +50,7 @@ build:
 
 # mr15 diag trails: the blind-ROP oracle flagged live at [12,2] = 0.857 -
 # the pack technique outranks the generic buildable draw (got_overwrite
-# 0.65) on its own family.
+# 0.34, demoted in mr18: no exploit, no build layout) on its own family.
 priors: [12, 2]
 
 

@@ -27,7 +27,11 @@ module Augure
     "fmtstr_leak" => [13, 7],   # leaks are enablers: they defeat PIE/canary
     "ret2csu" => [14, 6],       # reliable when the csu gadgets exist
     "stack_pivot" => [13, 7],   # required under stack-space constraints
-    "got_overwrite" => [13, 7], # partial RELRO makes GOT redirection cheap
+    # mr18-10rep diag: got_overwrite has NO exploit in the ronin repos and
+    # NO build layout - a head it holds is a dead attempt 0. Capped below
+    # the buildable draw (ret2libc 0.358, srop 0.5, the pack specialists)
+    # so it stays applicable as a last resort without dominating a family.
+    "got_overwrite" => [5, 19],
     # The MR7 lab techniques (trails pilot mr11/mr12): the AG simulation
     # never scored them. Authored from what the pilot measured - the lab
     # flagged routes starvation kept undrawn, so the priors state the
