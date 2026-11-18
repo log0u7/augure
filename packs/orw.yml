@@ -76,6 +76,15 @@ build:
         - [padding, measured_offset, sled]
         - [qword, leak:input]
         - [shellcode, orw, flag.txt]
+    # the eval twin leaks the same buffer under the name buf()
+    # (orw-eval banner: "buf() at %p") - same shape, different leak
+    # label (mr16 diag: the stack variant missed the twin on the leak
+    # name alone)
+    - name: stack-buf
+      layout:
+        - [padding, measured_offset, sled]
+        - [qword, leak:buf]
+        - [shellcode, orw, flag.txt]
 
 
 # The defender side (the corpus read backwards): what this technique

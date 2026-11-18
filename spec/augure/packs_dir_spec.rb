@@ -34,7 +34,7 @@ RSpec.describe "the shipped technique packs" do
     # the harder twin's filter allows openat(257) only; the chain aims
     # the .data anchors (flag_path, out_buf) with the pop/syscall set
     build = packs.find { |p| p.technique == "orw" }.build
-    expect(build["variants"].map { |v| v["name"] }).to eq(%w[rop stack])
+    expect(build["variants"].map { |v| v["name"] }).to eq(%w[rop stack stack-buf])
     rop = build["variants"].first["layout"].flatten
     expect(rop).to include("const:257", "gadget:syscall_ret",
       "gadget:pop_rax_ret", "sym:flag_path", "sym:out_buf")
