@@ -12,6 +12,12 @@ rules:
       - [fact, vuln, sof]
       - [fact, nx, true]
       - [fact, pie, false]
+      # STRUCTURAL: the rt_sigreturn frame is NUL-heavy by construction
+      # (the gregs start at zero, the 0x40xxxx addresses carry high NUL
+      # bytes) - a strcpy channel stops at the first NUL and the frame
+      # never lands whole. The memcpy twin (srop-eval2) rides it; the
+      # strcpy twin (srop-eval) cannot.
+      - [not_fact, sink, strcpy]
       - [match, gadget, 0, sigreturn]
       - [match, sym_addr, 0, "sh_cmd"]
 

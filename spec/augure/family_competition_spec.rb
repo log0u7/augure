@@ -159,7 +159,12 @@ RSpec.describe Augure::Pipeline do
         sym_addr("held", 4210848).
         sym_addr("win", 4198886).
       FACTS
-      "srop-eval" => ["srop_eval2", <<~FACTS],
+      # srop-eval is the strcpy twin: the sigreturn frame is NUL-heavy
+      # by construction and strcpy stops at the first NUL, so
+      # srop_eval2 carries the [not_fact, sink, strcpy] constraint and
+      # must NOT rank here (the family is structural, the memcpy twin
+      # srop-eval2 rides the frame).
+      "srop-eval" => ["got_overwrite", <<~FACTS],
         nx("true").
         pie("false").
         canary("false").

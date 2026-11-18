@@ -34,6 +34,16 @@ rules:
       - [fact, plt, malloc]
       - [not_fact, vuln, heap]
 
+# The heap class never overflows the stack: no measured_offset, the
+# return IS the measured win symbol (the dangling tcache pointer's
+# edit writes it over a heap-resident function pointer; the run passes
+# win_addr, the exploit drives the alloc/free/edit/call menu). The
+# craft menu lives in the exploit - the payload is the one qword.
+build:
+  technique: uaf_tcache
+  layout:
+    - [qword, win]
+
 kb:
   - id: uaf_tcache_001
     technique: uaf_tcache
