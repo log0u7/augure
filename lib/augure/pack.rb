@@ -19,7 +19,7 @@ module Augure
     CONDITION_VOCABULARY = %w[fact not_fact match cmp corroborated].freeze
 
     attr_reader :technique, :author, :source, :rules, :kb, :mcts, :priors, :priors_provenance, :build,
-      :detection, :mitre, :build_constraints
+      :detection, :mitre
 
     def self.load_file(path)
       data = YAML.safe_load_file(path, permitted_classes: [], aliases: false)
@@ -253,6 +253,10 @@ module Augure
         end
       elsif !slot_layout?(build["layout"])
         reject "build: layout must be a non-empty array of slots from #{BUILD_SLOTS.inspect}"
+      end
+      props = build["properties"]
+      unless props.nil? || (props.is_a?(Array) && props.all? { |p| Buildability::PROPERTY_VIOLATES.key?(p) })
+        reject "build: properties must be from #{Buildability::PROPERTY_VIOLATES.keys.inspect}"
       end
       @build = build
     end

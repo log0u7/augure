@@ -36,6 +36,10 @@ build:
   # (the echo carries the raw bytes). The strike: the exploit hunts
   # the vDSO's syscall gadget in the auxv walk (the leak facts), then
   # rides the chain: pop rdi, rsi, rdx, rax; the vDSO's syscall; ret.
+  # declared payload property: both variants chain const:0 words and 64-bit addresses - embedded NUL bytes.
+  # A NUL-terminated sink (strcpy family) truncates such a payload:
+  # the decision marks the technique unbuildable under nul_free.
+  properties: [embedded_nul]
   variants:
     - name: leak_stage
       layout:

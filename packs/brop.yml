@@ -34,6 +34,10 @@ build:
   # measured offset comes from the offset walk (the crash probe);
   # the leak stage rides puts with a controlled rdi,
   # the strike derives its targets from the leak at runtime.
+  # declared payload property: every variant chains several 64-bit addresses - embedded NUL bytes.
+  # A NUL-terminated sink (strcpy family) truncates such a payload:
+  # the decision marks the technique unbuildable under nul_free.
+  properties: [embedded_nul]
   variants:
     - name: leak_stage
       layout:

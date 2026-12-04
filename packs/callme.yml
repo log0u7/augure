@@ -50,6 +50,9 @@ priors_provenance:
 # x86_64 corpus binary: no alignment word needed between the calls.
 build:
   technique: callme
+  # declared payload property: the chain carries several 64-bit words -
+  # embedded NUL bytes (unbuildable through a strcpy-family sink).
+  properties: [embedded_nul]
   layout:
     - [padding, measured_offset]
     - [chain, "gadget:pop_rdi_ret", "const:16045690984833335023",

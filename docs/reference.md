@@ -132,7 +132,7 @@ a static over-approximation, see `fam_seccomp_filter`).
 ## CLI
 
 ```
-augure analyze <facts-file | -> [--json] [--seed N] [--packs DIR]
+augure analyze <facts-file | -> [--json] [--seed N] [--packs DIR] [--buildable a,b]
 augure coverage [--flip NAME:VALUE ...] [--facts FILE] [--json]
 augure rules [--mitre] [--packs DIR] [--json]
 augure explain <technique>
@@ -144,6 +144,7 @@ augure doctor
 | `--json`, `-j` | machine-readable decision (analyze) / the coverage scorecard (coverage) / the Navigator layer (rules --mitre) |
 | `--seed N`, `-s N` | deterministic bandit/MCTS draws |
 | `--packs DIR` | merge technique packs (analyze, explain, rules --mitre's source) |
+| `--buildable a,b` | analyze: the techniques the consumer can build (its built-in layouts); turns on the buildable-first ranking |
 | `--flip NAME:VALUE` | coverage: a hardening override (`nx:true`, `canary:true`, `relro:full`; `NAME:nil` removes) |
 | `--facts FILE` | coverage: one entry instead of the whole corpus |
 | (stdin) | `-` reads facts from stdin |
@@ -229,10 +230,39 @@ stderr names the line). `coverage` always exits 0 (an analysis, not a gate).
 ### `Augure::Pipeline`
 
 - `.analyze(facts:, seed: nil, priors: nil, buffer_size: 256,
-  packs: nil, plan: true) -> {applicable:, verified:, ranking:, selected:,
-  plan:, explain:}` - `packs:` merges technique packs (rules, priors,
-  MCTS transitions); `plan: false` skips the MCTS search (the corpus
-  guard uses it).
+  packs: nil, plan: true, buildable: nil) -> {applicable:, verified:,
+  ranking:, selected:, plan:, explain:}` (+ `build_constraints:` when the
+  facts impose one, + `buildability:` when `buildable:` is given) -
+  `packs:` merges technique packs (rules, priors, MCTS transitions);
+  `plan: false` skips the MCTS search (the corpus guard uses it);
+  `buildable:` lists the techniques the consumer can assemble.
+
+### Ranking policy
+
+The ranking is deterministic; `selected` is the seeded Thompson draw
+on top of it.
+
+1. **Buildable first** (only when the consumer passes `buildable:`):
+   a technique is buildable when the consumer lists it or a loaded
+   pack ships a `build:` section, AND none of the pack's declared
+   `build.properties` violates a `build_constraints` entry. Every
+   buildable technique ranks above every non-buildable one, and the
+   draw selects among buildable candidates when one exists. A
+   technique without a layout stays applicable (auditable) but can
+   never be a dead attempt 0. Without `buildable:` this step is off
+   and the ranking is the pure prior-mean contract the corpus freezes.
+2. **Prior mean**, descending.
+3. **Fewer unresolved refs**: among a tie, the technique whose best
+   layout leaves fewer fact refs (`gadget:`, `plt_addr:`, `got_addr:`,
+   `sym:`, `win`) unsupplied by the facts goes first. Runtime refs
+   (`leak:`, `const:`) never count.
+4. **Name**, ascending (stable and reproducible).
+
+Build constraints come from the facts, never from a technique name:
+a `sink` in the NUL-terminated family (`strcpy`, `strcat`, `stpcpy`,
+`sprintf`) yields `nul_free`; a pack whose layout carries embedded
+NUL bytes declares `build.properties: [embedded_nul]` and is marked
+unbuildable under that constraint (with the reason in `buildability`).
 
 ### Machine payload contract
 
@@ -262,7 +292,9 @@ entries, MCTS transition and Beta priors, the author and source as
 provenance, and (optionally) `build:` (the assembly order),
 `detection:` (the defender side) and `mitre:` (the ATT&CK mapping).
 Pack priors fill the gaps of the prior table; a consumer-provided or
-outcome-adapted entry always wins.
+outcome-adapted entry always wins. Every shipped pack declares where
+its prior comes from (`priors_provenance: {kind: corpus | simulation |
+authored, source | rationale}`).
 
 ### `Augure::KnowledgeBase`
 

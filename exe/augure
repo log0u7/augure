@@ -26,6 +26,9 @@ parser = OptionParser.new do |opts|
   opts.on("-j", "--json", "Emit the decision as JSON (schema: augure/decision@1)") { options[:json] = true }
   opts.on("-s", "--seed N", Integer, "Seed for deterministic bandit/MCTS") { |n| options[:seed] = n }
   opts.on("--packs DIR", "Load technique packs (armor + corpus guard) for analyze/explain") { |v| options[:packs] = v }
+  opts.on("--buildable LIST", Array, "analyze: techniques the consumer can build (enables the buildable-first ranking)") do |v|
+    options[:buildable] = v
+  end
   opts.on("--flip NAME:VALUE", "Coverage: a hardening flip (nx:true, canary:true, relro:full; NAME:nil removes)") do |v|
     name, value = v.split(":", 2)
     (options[:flips] ||= {})[name] = ((value == "nil") ? nil : value)
@@ -160,7 +163,8 @@ when "analyze"
   input = (path == "-") ? $stdin.read : File.read(path)
   begin
     packs = options[:packs] && Augure::PackLoader.load_dir(options[:packs]).tap { |ps| Augure::PackLoader.corpus_guard(ps) }
-    result = Augure::Pipeline.analyze(facts: input, seed: options[:seed], packs: packs)
+    result = Augure::Pipeline.analyze(facts: input, seed: options[:seed], packs: packs,
+      buildable: options[:buildable])
     if options[:json]
       puts JSON.pretty_generate({schema: "augure/decision@1"}.merge(result))
     else

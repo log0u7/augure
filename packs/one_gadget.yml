@@ -29,6 +29,9 @@ mcts:
 
 build:
   technique: one_gadget
+  # declared payload property: the chain carries several 64-bit words -
+  # embedded NUL bytes (unbuildable through a strcpy-family sink).
+  properties: [embedded_nul]
   # the one_gadget: the whole gamble is one qword. The leak stage
   # rides puts with a controlled rdi; the strike
   # derives the one_gadget address from the leak at runtime (the

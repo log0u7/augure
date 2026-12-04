@@ -67,6 +67,13 @@ the facts satisfy wins. The trail records which one built
 its own reason; when none matches, the error names every variant and
 why it failed. `layout` and `variants` are exclusive.
 
+A `build:` section may declare payload `properties` (vocabulary:
+`embedded_nul`). The decision derives `build_constraints` from the
+facts (a strcpy-family `sink` yields `nul_free`) and marks a technique
+whose declared property violates a constraint as unbuildable - the
+rule still fires, the decision says why it cannot be built. This
+replaces technique-specific `not_fact sink ...` exclusions.
+
 Under `seccomp("true")` the `sh` stub is a booby trap (execve dies):
 the builder switches the stub to the orw chain (open/read/write,
 clean exit) with the flag path embedded.

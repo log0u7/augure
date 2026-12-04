@@ -26,8 +26,14 @@ module Augure
     # need it - the pipeline does not run a solver behind the scenes.
     # plan: false skips the MCTS search (the corpus guard needs only the
     # deterministic applicable + prior-mean ranking; MCTS is the costly part).
+    # buildable: the techniques the CONSUMER can assemble (its built-in
+    # layouts; pack build: sections are added automatically). When given,
+    # the ranking is partitioned - every buildable technique ranks above
+    # every non-buildable one - and the Thompson draw selects among the
+    # buildable candidates when there is one (docs/reference.md, "Ranking
+    # policy"). nil keeps the pure prior-mean ranking (the corpus contract).
     def analyze(facts:, seed: nil, priors: nil, buffer_size: 256, packs: nil, plan: true, suggest: nil,
-      suggest_cap: nil)
+      suggest_cap: nil, buildable: nil)
       facts = Facts.parse(facts) if facts.is_a?(String)
       suggest_stats = nil
       if suggest
@@ -43,21 +49,41 @@ module Augure
       # The seed drives the WHOLE draw, selection included: a decision
       # replayed with the same seed must select the same technique.
       bandit = selector(priors: effective_priors, rng: seed ? Random.new(seed) : nil)
-      ranking = bandit.ranking_of(applicable)
+      constraints = Buildability.constraints(facts)
+      build = buildable && Buildability.assess(applicable, facts: facts, packs: packs,
+        buildable: buildable.map(&:to_s), constraints: constraints)
+      ranking = rank(applicable, bandit, build)
       candidates = verified.select { |_, v| v[:status] == :sat }.keys
-      selected = bandit.select(candidates.empty? ? applicable : candidates)
+      candidates = applicable if candidates.empty?
+      if build
+        buildable_candidates = candidates.select { |t| build[t][:buildable] }
+        candidates = buildable_candidates unless buildable_candidates.empty?
+      end
+      selected = bandit.select(candidates)
       plan = plan ? plan_for(applicable, seed: seed, packs: packs) : []
 
       decision = {
         applicable: applicable,
         verified: verified,
-        ranking: ranking.map(&:first),
+        ranking: ranking,
         selected: selected,
         plan: plan,
         explain: {provenance: explain_provenance(engine_result)}
       }
       decision[:suggest] = suggest_stats if suggest_stats
+      decision[:build_constraints] = constraints unless constraints.empty?
+      decision[:buildability] = build if build
       decision
+    end
+
+    # The ranking policy (deterministic, docs/reference.md): with build
+    # information, buildable techniques first; then the prior mean;
+    # ties broken by fewer unresolved layout refs, then by name.
+    def rank(applicable, bandit, build)
+      applicable.sort_by do |t|
+        b = build && build[t]
+        [(b && !b[:buildable]) ? 1 : 0, -bandit.mean(t), b ? b[:unresolved] : 0, t]
+      end
     end
 
     # The explain payload: per applicable technique, the rules that
