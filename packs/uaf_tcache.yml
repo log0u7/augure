@@ -56,6 +56,15 @@ priors_provenance:
     low authored prior: heap UAF routes depend on the menu primitives, success varies widely.
 
 
+# The heap class never overflows the stack: no measured_offset, the
+# payload is the win address written over a heap-resident function
+# pointer through the dangling tcache pointer (the exploit drives the
+# alloc/free/edit/call menu).
+build:
+  technique: uaf_tcache
+  layout:
+    - [qword, win]
+
 # The defender side (the corpus read backwards): what this technique
 # looks like to the defenses. Armored by check 9.
 detection:
