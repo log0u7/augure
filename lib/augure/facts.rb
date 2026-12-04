@@ -52,9 +52,9 @@ module Augure
       "return_addr_filtered" => %w[true false]
     }.freeze
 
-    # Hard cap on suggested facts accepted in one merge (P1): the
-    # measured brainforge pilot emitted 802 facts for one target. The
-    # cap is overridable per call; overflow is named loudly, never
+    # Hard cap on suggested facts accepted in one merge (P1): an LLM
+    # suggestion stream was observed emitting 802 facts for one target.
+    # The cap is overridable per call; overflow is named loudly, never
     # silently truncated.
     SUGGEST_CAP = 16
 

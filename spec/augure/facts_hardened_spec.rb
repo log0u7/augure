@@ -3,7 +3,7 @@
 require "augure"
 require "stringio"
 
-# The measured brainforge MR5 failures, hardened. P1: the suggest merge
+# Suggest-merge hardening (robustness, not routing). P1: the suggest merge
 # path deduplicates identical lines (first-emission order preserved) and
 # caps the accepted suggested facts, naming every dropped line loudly -
 # augure must be safe on its own, without a pilot filter. P2: every fact

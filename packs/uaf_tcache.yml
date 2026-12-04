@@ -8,18 +8,10 @@ rules:
     conditions:
       - [corroborated, vuln, uaf, [[vuln, uaf]]]
       - [fact, allocator, tcache]
-  # The static route (MR6 twins, 2026-11-04): the profiler measures
-  # malloc + free in the PLT but never emits vuln("uaf") - that signal
-  # only ever came from the suggest LLM, whose absence left the
-  # technique unreachable (0/40 rollouts on the twins). When the
-  # profiled vuln fact is absent, malloc + free IS the uaf candidate:
-  # the heap packs keep their verdicts wherever vuln("heap") IS
-  # measured, so this rule never steals one (corpus: tcache_tear,
-  # old_dayz).
-  # Sibling provenance for the modern-glibc shape (mr5 uaf_heap-002):
-  # glibc 2.32+ mangles tcache next pointers (PROTECT_PTR, safe-linking)
-  # and the win rides a heap-resident function pointer - the overwrite
-  # goes through the dangling pointer, not a poisoned fd.
+  # Sibling provenance for the modern-glibc shape: glibc 2.32+ mangles
+  # tcache next pointers (PROTECT_PTR, safe-linking) and the win rides
+  # a heap-resident function pointer - the overwrite goes through the
+  # dangling pointer, not a poisoned fd.
   - id: app_uaf_tcache_safelink
     head: [applicable, uaf_tcache]
     conditions:
@@ -27,6 +19,11 @@ rules:
       - [fact, allocator, tcache]
       - [cmp, glibc_minor, ge, 32]
       - [fact, function_pointer_on_heap, true]
+  # The static route: the profiler measures malloc + free in the PLT
+  # but never emits vuln("uaf") itself. When the profiled vuln fact is
+  # absent, malloc + free IS the uaf candidate: the heap packs keep
+  # their verdicts wherever vuln("heap") IS measured, so this rule never
+  # steals one (corpus: tcache_tear, old_dayz).
   - id: app_uaf_tcache_static
     head: [applicable, uaf_tcache]
     conditions:
