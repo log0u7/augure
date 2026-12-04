@@ -54,6 +54,7 @@ vuln_hint("unsafe_func:gets").
 | `leaked_address` | 2 | string, integer | an address the service's own banner leaked (name + value, emitted by lictor's harvest) |
 | `plt_addr` | 2 | string, integer | a JMP_SLOT import's PLT stub address (name + value, emitted by the profiler from the section layout) |
 | `got_addr` | 2 | string, integer | a JMP_SLOT import's GOT entry address (the relocation offset) |
+| `sym_addr` | 2 | string, integer | a DEFINED symbol's absolute address (non-PIE dynamic module only) |
 | `vuln_function` | 1 | string | the vulnerable function the static frame read named |
 | `sink` | 1 | string | the unsafe sink (strcpy, gets, ...) the static read identified |
 | `pie` | 1 | string | position-independent executable |
@@ -74,6 +75,7 @@ vuln_hint("unsafe_func:gets").
 | `shellcode_input` | 1 | string | input reachable and executable |
 | `sigreturn_frame` | 1 | string | sigreturn frame constructible |
 | `fmtstr_read` | 1 | string | format string has a read primitive |
+| `fmt_offset` | 1 | integer as string | the format buffer's argument index, derived statically off the frame |
 | `reloc_writable` | 1 | string | relocations writable (ret2dlresolve) |
 | `dt_lazy` | 1 | string | lazy binding in effect |
 | `limited_stack` | 1 | string | stack space constrains the chain |
@@ -124,7 +126,8 @@ Derived relations: `vuln` (from hints), `has_reg_control`,
 `has_pivot_gadget`, `enough_gadgets`, `sigreturn_frame` and
 `has_syscall_gadget` also derive from a `sigreturn` gadget (the pivot
 carries the syscall), `has_chain_target` (the rop terminus: syscall
-gadget, write primitive, win function or PLT destination).
+gadget, write primitive, win function or PLT destination), `seccomp` (also derived from a `prctl` import -
+a static over-approximation, see `fam_seccomp_filter`).
 
 ## CLI
 

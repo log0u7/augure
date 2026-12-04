@@ -166,6 +166,13 @@ RSpec.describe "technique rule shapes" do
     end
   end
 
+  describe "prctl import (static seccomp signal)" do
+    it "derives seccomp from the prctl import" do
+      engine = Augure::Engine.new(Augure::Facts.parse("plt(\"prctl\").\n")).run
+      expect(engine.derived("seccomp")).to eq([["true"]])
+    end
+  end
+
   describe "a pop gadget with no chain terminus" do
     let(:facts) do
       <<~FACTS

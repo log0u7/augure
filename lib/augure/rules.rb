@@ -92,6 +92,17 @@ module Augure
           source: "the sigreturn pivot carries the syscall instruction" do |c|
           c.match "gadget", 0, "sigreturn"
         end
+        # The seccomp filter's control call: prctl(PR_SET_SECCOMP) /
+        # prctl(PR_SET_NO_NEW_PRIVS) is how a binary without libseccomp
+        # installs a filter. The import is a static over-approximation
+        # (prctl has other uses: PR_SET_NAME, PR_SET_DUMPABLE...): a
+        # false positive routes the orw pack and stands the execve
+        # techniques down. Documented as a known weakness; a filter
+        # read off the BPF program would be the stronger signal.
+        b.rule :fam_seccomp_filter, %w[seccomp true],
+          source: "prctl import: the filter control call is in the binary" do |c|
+          c.match "plt", 0, "prctl"
+        end
         # A ROP chain needs a terminus: a syscall to aim, an arbitrary
         # write, a win function, or a PLT destination worth calling. A
         # lone pop gadget chains PLT calls at best - that is the
