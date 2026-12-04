@@ -29,6 +29,9 @@ parser = OptionParser.new do |opts|
   opts.on("--buildable LIST", Array, "analyze: techniques the consumer can build (enables the buildable-first ranking)") do |v|
     options[:buildable] = v
   end
+  opts.on("--solver NAME", "analyze: run the numerical checks through a real SMT solver (z3, bitwuzla, cvc5, a path, or 'auto'); without it, arithmetic-only") do |v|
+    options[:solver] = (v == "auto") ? :auto : v
+  end
   opts.on("--flip NAME:VALUE", "Coverage: a hardening flip (nx:true, canary:true, relro:full; NAME:nil removes)") do |v|
     name, value = v.split(":", 2)
     (options[:flips] ||= {})[name] = ((value == "nil") ? nil : value)
@@ -164,7 +167,7 @@ when "analyze"
   begin
     packs = options[:packs] && Augure::PackLoader.load_dir(options[:packs]).tap { |ps| Augure::PackLoader.corpus_guard(ps) }
     result = Augure::Pipeline.analyze(facts: input, seed: options[:seed], packs: packs,
-      buildable: options[:buildable])
+      buildable: options[:buildable], solver: options[:solver])
     if options[:json]
       puts JSON.pretty_generate({schema: "augure/decision@1"}.merge(result))
     else

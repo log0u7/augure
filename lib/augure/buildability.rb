@@ -76,6 +76,22 @@ module Augure
       {buildable: true, unresolved: layouts.map { |l| unresolved_refs(l, facts) }.min, reason: nil}
     end
 
+    # The concrete words a build layout pins through `const:<int>` refs,
+    # across every variant. These are the only slot bytes known at decision
+    # time (gadget:/sym:/leak: refs resolve at build time); the verifier
+    # proves byte constraints (nul_free, badchars) on them.
+    def concrete_slot_words(build)
+      layouts = build["variants"] ? build["variants"].map { |v| v["layout"] } : [build["layout"]]
+      layouts.flatten(1).flat_map do |slot|
+        Array(slot[1..]).filter_map do |ref|
+          next unless ref.is_a?(String)
+
+          kind, val = ref.split(":", 2)
+          Integer(val) if kind == "const" && val&.match?(/\A-?\d+\z/)
+        end
+      end.uniq
+    end
+
     def unresolved_refs(layout, facts)
       layout.sum do |slot|
         slot[1..].count { |ref| ref.is_a?(String) && !resolved?(ref, facts) }

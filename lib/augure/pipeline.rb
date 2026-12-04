@@ -33,7 +33,7 @@ module Augure
     # buildable candidates when there is one (docs/reference.md, "Ranking
     # policy"). nil keeps the pure prior-mean ranking (the corpus contract).
     def analyze(facts:, seed: nil, priors: nil, buffer_size: 256, packs: nil, plan: true, suggest: nil,
-      suggest_cap: nil, buildable: nil)
+      suggest_cap: nil, buildable: nil, solver: nil)
       facts = Facts.parse(facts) if facts.is_a?(String)
       suggest_stats = nil
       if suggest
@@ -44,12 +44,14 @@ module Augure
       engine_result = Engine.new(facts, rules: engine_rules).run
       applicable = engine_result.applicable
 
-      verified = verify(applicable, facts: facts, buffer_size: buffer_size)
+      solver = SmtProcess.find_solver if solver == :auto
+      constraints = Buildability.constraints(facts)
+      verified = verify(applicable, facts: facts, buffer_size: buffer_size, packs: packs,
+        constraints: constraints, solver: solver)
 
       # The seed drives the WHOLE draw, selection included: a decision
       # replayed with the same seed must select the same technique.
       bandit = selector(priors: effective_priors, rng: seed ? Random.new(seed) : nil)
-      constraints = Buildability.constraints(facts)
       build = buildable && Buildability.assess(applicable, facts: facts, packs: packs,
         buildable: buildable.map(&:to_s), constraints: constraints)
       ranking = rank(applicable, bandit, build)
@@ -123,15 +125,50 @@ module Augure
       end
     end
 
-    def verify(applicable, facts:, buffer_size:)
-      # Arithmetic feasibility only. The SMT seam (payload_fits_smtlib +
-      # SmtProcess) is available to consumers; the pipeline does not
-      # claim to run a solver.
+    # The check registry (docs/adr/0004, docs/reference.md "Constraint
+    # language"). Every applicable technique gets its declared numerical
+    # and byte preconditions compiled to SMT-LIB and, when a +solver+ is
+    # supplied, proven or refuted; otherwise the Ruby fast path decides it
+    # and the status is marked :"arithmetic-only". Nothing is reported
+    # :proven without a solver returning a verdict.
+    #
+    # checks is a hash of check-name => {kind:, status:, feasible:}. The
+    # technique's top-level :status stays :sat/:unsat (the bandit candidate
+    # gate): :unsat exactly when a check REFUTES feasibility; :unknown and
+    # :"arithmetic-only" feasible checks never block candidacy, and an
+    # :unknown is never silently treated as satisfied.
+    def verify(applicable, facts:, buffer_size:, packs: nil, constraints: {}, solver: nil)
+      pack_by_tech = Array(packs).each_with_object({}) { |p, h| h[p.technique] = p }
       applicable.each_with_object({}) do |tech, out|
         checks = {}
-        checks[:payload_fits] = Verifier.payload_fits(buffer_size: buffer_size, payload_min: 40)
-        out[tech] = {status: (checks.values.all? { |s| s == :sat }) ? :sat : :unsat, checks: checks}
+        checks["payload_fits"] =
+          Constraints.check({kind: "length_fit", length: 40, buffer: buffer_size}, solver: solver)
+
+        nul = nul_free_check(pack_by_tech[tech], constraints, solver)
+        checks["nul_free"] = nul if nul
+
+        feasibility = checks.values.map { |c| c[:feasible] }
+        out[tech] = {status: feasibility.include?(false) ? :unsat : :sat, checks: checks}
       end
+    end
+
+    # Backs the DECLARATIVE nul_free flip (Buildability) with a real QF_BV
+    # certificate: when the facts impose nul_free (a NUL-terminated sink)
+    # and a pack declares its payload carries an embedded NUL, prove it on
+    # the concrete slot words the layout pins (or, absent a concrete word,
+    # on the NUL witness the declaration asserts). The result corroborates
+    # the flip honestly: :refuted under a solver, :"arithmetic-only" false
+    # without one - never a silent claim.
+    def nul_free_check(pack, constraints, solver)
+      return nil unless constraints.key?("nul_free") && pack&.build
+      return nil unless Array(pack.build["properties"]).include?("embedded_nul")
+
+      words = Buildability.concrete_slot_words(pack.build)
+      words = [0] if words.empty?
+      results = words.map { |w| Constraints.check({kind: "nul_free", word: w, width: 8}, solver: solver) }
+      # a slot survives only if EVERY word is NUL-free; the worst verdict wins
+      results.find { |r| r[:feasible] == false } ||
+        results.find { |r| r[:feasible].nil? } || results.first
     end
 
     def plan_for(applicable, seed: nil, packs: nil)
