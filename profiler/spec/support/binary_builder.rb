@@ -315,4 +315,16 @@ module ProfilerBinaryBuilder
 
     bin
   end
+
+  # A dynamically linked binary with PARTIAL RELRO: the GOT is
+  # writable, the got_overwrite family gate. The flags are explicit:
+  # the toolchain default is full RELRO on hardened distros.
+  def partial_relro(dir = Dir.mktmpdir("augure_relro"))
+    build_symbol_holder(dir, "partial_relro", ["-Wl,-z,lazy"])
+  end
+
+  # The twin: full RELRO. The GOT is sealed - the gate must stay shut.
+  def full_relro(dir = Dir.mktmpdir("augure_relro"))
+    build_symbol_holder(dir, "full_relro", ["-Wl,-z,relro,-z,now"])
+  end
 end
