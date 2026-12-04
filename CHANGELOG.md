@@ -52,6 +52,21 @@ aimed lab-specific symbols).
 
 ### Added
 
+- **SMT wired as a check registry** (docs/adr/0004, supersedes the
+  posture of lictor's ADR 0002 that SMT was an unwired seam). A shared,
+  serializable **constraint language** (`Augure::Constraints`,
+  docs/reference.md "Constraint language", the Augure<->Lictor contract
+  in `CONTRACT-constraints.md`): `nul_free`, `badchars`, `alignment`,
+  `width_fit`, `offset_arith` (QF_BV, 64-bit bitvectors) and
+  `length_fit` (QF_LIA). Each compiles to SMT-LIB via new
+  `Augure::Verifier` emitters. `Pipeline.analyze(solver:)` runs the
+  checks when a solver is supplied (`"z3"` / `:auto`), recording a
+  per-check status in `verified`: `proven` / `refuted` (a solver
+  returned sat/unsat), `unknown` (timeout, garbage, or symbolic value),
+  or `arithmetic-only` (no solver; the Ruby fast path decided it).
+  Nothing is ever reported `proven` without a solver verdict. The
+  declarative `nul_free` / `embedded_nul` buildability flip is now
+  backed by a real QF_BV refutation on the concrete slot word.
 - Ranking policy (docs/reference.md): with `buildable:` (CLI
   `--buildable`), buildable techniques rank above non-buildable ones
   and the draw selects among them; ties break by fewer unresolved
@@ -67,6 +82,11 @@ aimed lab-specific symbols).
 
 ### Fixed
 
+- `Augure::SmtProcess.solve` now drives real solvers correctly: z3 is
+  invoked with `-in` and cvc5 with `--lang=smt2 -` so they read SMT-LIB
+  from stdin. Before, a bare `z3` argv read no stdin and every real
+  solver run returned `:unknown` - the SMT seam had never actually
+  executed against z3, only against the shell stubs in the specs.
 - Provenance survives the disk round-trip: `Facts#to_s` now serializes a
   suggested-only fact with a `// suggested` marker, and `Facts.parse`
   restores it as the weaker provenance class. Before, the `lictor suggest`
