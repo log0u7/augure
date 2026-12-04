@@ -254,11 +254,16 @@ module Augure
       elsif !slot_layout?(build["layout"])
         reject "build: layout must be a non-empty array of slots from #{BUILD_SLOTS.inspect}"
       end
-      props = build["properties"]
-      unless props.nil? || (props.is_a?(Array) && props.all? { |p| Buildability::PROPERTY_VIOLATES.key?(p) })
+      unless valid_properties?(build["properties"])
         reject "build: properties must be from #{Buildability::PROPERTY_VIOLATES.keys.inspect}"
       end
       @build = build
+    end
+
+    def valid_properties?(props)
+      return true if props.nil?
+
+      props.is_a?(Array) && props.all? { |p| Buildability::PROPERTY_VIOLATES.key?(p) }
     end
 
     def slot_layout?(layout)
