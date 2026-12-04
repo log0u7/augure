@@ -40,6 +40,7 @@ RSpec.describe Augure::Buildability do
       decision = analyze(buildable: [])
       expect(decision[:ranking].index("aa_weak")).to be < decision[:ranking].index("zz_strong")
       expect(decision[:buildability]["zz_strong"]).to include(buildable: false, reason: "no build layout")
+      expect(decision[:class_ranking].first).to eq("zz_strong")
     end
 
     it "selects among the buildable candidates only" do

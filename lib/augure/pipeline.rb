@@ -72,7 +72,12 @@ module Augure
       }
       decision[:suggest] = suggest_stats if suggest_stats
       decision[:build_constraints] = constraints unless constraints.empty?
-      decision[:buildability] = build if build
+      if build
+        decision[:buildability] = build
+        # the technique-class answer, before buildability reorders it:
+        # what the external corpus measures (truth = technique class)
+        decision[:class_ranking] = rank(applicable, bandit, nil)
+      end
       decision
     end
 

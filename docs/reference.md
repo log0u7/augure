@@ -232,7 +232,8 @@ stderr names the line). `coverage` always exits 0 (an analysis, not a gate).
 - `.analyze(facts:, seed: nil, priors: nil, buffer_size: 256,
   packs: nil, plan: true, buildable: nil) -> {applicable:, verified:,
   ranking:, selected:, plan:, explain:}` (+ `build_constraints:` when the
-  facts impose one, + `buildability:` when `buildable:` is given) -
+  facts impose one, + `buildability:` and `class_ranking:` - the
+  pure prior-mean order - when `buildable:` is given) -
   `packs:` merges technique packs (rules, priors, MCTS transitions);
   `plan: false` skips the MCTS search (the corpus guard uses it);
   `buildable:` lists the techniques the consumer can assemble.
