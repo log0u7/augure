@@ -44,6 +44,10 @@ build:
         - [qword, "leak:one_gadget"]
 
 priors: [5, 15]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: one_gadget constraints fail often without register setup.
 
 
 # The defender side (the corpus read backwards): what this technique

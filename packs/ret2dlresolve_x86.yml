@@ -29,6 +29,10 @@ mcts:
   success: 0.45
 
 priors: [8, 12]
+priors_provenance:
+  kind: authored
+  rationale: >
+    mid-low authored prior: 32-bit dl_resolve forging, precise layout work.
 
 
 # The defender side (the corpus read backwards): what this technique

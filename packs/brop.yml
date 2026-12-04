@@ -45,6 +45,10 @@ build:
         - [chain, "gadget:pop_rdi_ret", "leak:binsh", "leak:system"]
 
 priors: [6, 14]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: blind ROP is the remote-only fallback, slow and probe-heavy.
 
 
 # The defender side (the corpus read backwards): what this technique

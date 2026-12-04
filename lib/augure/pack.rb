@@ -18,7 +18,8 @@ module Augure
   class Pack
     CONDITION_VOCABULARY = %w[fact not_fact match cmp corroborated].freeze
 
-    attr_reader :technique, :author, :source, :rules, :kb, :mcts, :priors, :build, :detection, :mitre
+    attr_reader :technique, :author, :source, :rules, :kb, :mcts, :priors, :priors_provenance, :build,
+      :detection, :mitre, :build_constraints
 
     def self.load_file(path)
       data = YAML.safe_load_file(path, permitted_classes: [], aliases: false)
@@ -64,6 +65,7 @@ module Augure
       validate_kb(@data["kb"])
       validate_mcts(@data["mcts"])
       validate_priors(@data["priors"])
+      validate_priors_provenance(@data["priors_provenance"])
       validate_build(@data["build"])
       validate_detection(@data["detection"])
       validate_mitre(@data["mitre"])
@@ -171,6 +173,28 @@ module Augure
       return if priors.is_a?(Array) && priors.size == 2 && priors.all?(Numeric)
 
       reject "priors must be [alpha, beta] (two numbers)"
+    end
+
+    # armor check 11: where the prior comes from. Optional for a drafted
+    # pack (the consumer may teach one at runtime), mandatory for every
+    # SHIPPED pack (spec/contamination_guard_spec.rb). A prior is either
+    # measured on a documented external corpus (kind: corpus + source:),
+    # produced by a documented simulation (kind: simulation + source:),
+    # or authored by hand (kind: authored + rationale:). A prior fitted
+    # on evaluation-target runs is none of these (held-out policy).
+    PRIOR_PROVENANCE_KINDS = %w[corpus simulation authored].freeze
+
+    def validate_priors_provenance(prov)
+      return if prov.nil?
+
+      unless prov.is_a?(Hash) && PRIOR_PROVENANCE_KINDS.include?(prov["kind"])
+        reject "priors_provenance: kind must be one of #{PRIOR_PROVENANCE_KINDS.inspect}"
+      end
+      required = (prov["kind"] == "authored") ? "rationale" : "source"
+      unless prov[required].is_a?(String) && !prov[required].strip.empty?
+        reject "priors_provenance: a #{prov["kind"]} prior needs a #{required}"
+      end
+      @priors_provenance = prov
     end
 
     # armor check 8: the optional build: section (the pack teaching the

@@ -37,6 +37,10 @@ mcts:
   success: 0.70
 
 priors: [14, 6]
+priors_provenance:
+  kind: authored
+  rationale: >
+    authored to mirror the EXTENDED_PRIORS ret2csu entry ([14, 6]): reliable when the csu gadgets exist.
 
 # The assembly order, resolved by lictor's builder from the facts: the
 # csu popper enters at pop rbx (the profiler aims the epilogue, not the

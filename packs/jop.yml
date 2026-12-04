@@ -29,6 +29,10 @@ mcts:
   success: 0.35
 
 priors: [6, 14]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: jump-oriented chains are fragile and rarely the first choice.
 
 
 # The defender side (the corpus read backwards): what this technique

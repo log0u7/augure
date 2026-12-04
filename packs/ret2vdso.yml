@@ -48,7 +48,11 @@ build:
         - [chain, "gadget:pop_rdi_rsi_rdx_ret", "leak:binsh", "const:0",
            "const:0", "gadget:pop_rax_ret", "const:59", "leak:vdso_syscall"]
 
-priors: [1, 5]
+priors: [5, 15]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: niche technique whose gadgets depend on the kernel's vDSO build; ret2libc must dominate when both apply (spec/augure/prior_spec.rb).
 
 
 # The defender side (the corpus read backwards): what this technique

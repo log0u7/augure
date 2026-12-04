@@ -50,6 +50,10 @@ mcts:
   success: 0.45
 
 priors: [6, 14]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: heap UAF routes depend on the menu primitives, success varies widely.
 
 
 # The defender side (the corpus read backwards): what this technique

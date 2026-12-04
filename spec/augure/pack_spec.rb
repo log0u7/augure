@@ -116,6 +116,18 @@ RSpec.describe Augure::Pack do
         .to raise_error(Augure::PackError, /layout.*variants|variants.*layout/)
     end
 
+    it "validates priors_provenance: kind vocabulary, source or rationale (check 11)" do
+      ok = pack_yaml("priors_provenance" => {"kind" => "authored", "rationale" => "hand-set"})
+      expect(described_class.load_hash(ok).priors_provenance["kind"]).to eq("authored")
+      corpus = pack_yaml("priors_provenance" => {"kind" => "corpus", "source" => "https://example.org/suite"})
+      expect { described_class.load_hash(corpus) }.not_to raise_error
+
+      [{"kind" => "trail"}, {"kind" => "authored"}, {"kind" => "corpus", "rationale" => "x"}].each do |bad|
+        expect { described_class.load_hash(pack_yaml("priors_provenance" => bad)) }
+          .to raise_error(Augure::PackError, /priors_provenance/)
+      end
+    end
+
     it "exposes an optional mitre: field (the ATT&CK mapping)" do
       mapped = pack_yaml("mitre" => ["T1068"])
       pack = described_class.load_hash(mapped)

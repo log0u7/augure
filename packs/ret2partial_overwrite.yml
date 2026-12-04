@@ -47,6 +47,10 @@ build:
     - [word, "sym:win"]
 
 priors: [8, 12]
+priors_provenance:
+  kind: authored
+  rationale: >
+    mid-low authored prior: the no-leak fallback, 1/16 page-hop odds per attempt.
 
 
 # The defender side (the corpus read backwards): what this technique

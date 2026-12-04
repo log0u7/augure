@@ -24,6 +24,7 @@ RSpec.describe Augure::Pipeline do
   end
 
   describe ".analyze with ret2libc vs ret2vdso competition" do
+    let(:packs) { Augure::PackLoader.load_dir(File.join(__dir__, "../../packs")) }
     let(:ret2libc_facts) do
       # classic ret2libc target: PIE + NX + puts@plt leak, no syscall gadget in vDSO reach
       "nx(\"true\").\npie(\"true\").\ncanary(\"false\").\nvuln(\"sof\").\nplt(\"puts\").\nplt(\"__libc_start_main\").\n"
@@ -32,7 +33,7 @@ RSpec.describe Augure::Pipeline do
     it "selects ret2libc over ret2vdso on a classic ret2libc target (deterministic seed)" do
       wins = {"ret2libc" => 0, "ret2vdso" => 0, "other" => 0}
       200.times do |i|
-        result = described_class.analyze(facts: ret2libc_facts, seed: 1000 + i)
+        result = described_class.analyze(facts: ret2libc_facts, seed: 1000 + i, packs: packs, plan: false)
         selected = result[:selected]
         wins["ret2libc"] += 1 if selected == "ret2libc"
         wins["ret2vdso"] += 1 if selected == "ret2vdso"

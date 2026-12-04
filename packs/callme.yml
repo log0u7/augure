@@ -38,6 +38,10 @@ mcts:
   success: 0.85
 
 priors: [10, 1]
+priors_provenance:
+  kind: authored
+  rationale: >
+    high authored prior: the rule fires only on the three callme_* PLT imports of the ROP Emporium challenge it documents, where the triple-call chain is the known solution.
 
 # The assembly order, resolved by lictor's builder from the facts. The
 # argument triple is the corpus's magic (0xdeadbeefdeadbeef,
