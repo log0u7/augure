@@ -69,10 +69,10 @@ module BinaryBuilder
     out
   end
 
-  # The static-pie twins (the lab's ret2partial_overwrite shape): the
+  # Static-pie fixtures (the ret2partial_overwrite shape): the
   # libc is EMBEDDED (no PLT stubs, the unsafe calls go straight to
   # the defined symbols) and the canary symbol rides along unused
-  # when the stack protector is off. The vulnerable twin: read into a
+  # when the stack protector is off. The vulnerable variant: read into a
   # 64-byte stack buffer with a 256-byte count.
   def static_pie(dir = Dir.mktmpdir("augure_static_pie"))
     src = File.join(dir, "static_pie.c")

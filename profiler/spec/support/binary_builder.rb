@@ -323,7 +323,7 @@ module ProfilerBinaryBuilder
     build_symbol_holder(dir, "partial_relro", ["-Wl,-z,lazy"])
   end
 
-  # The twin: full RELRO. The GOT is sealed - the gate must stay shut.
+  # The full-RELRO variant. The GOT is sealed - the gate must stay shut.
   def full_relro(dir = Dir.mktmpdir("augure_relro"))
     build_symbol_holder(dir, "full_relro", ["-Wl,-z,relro,-z,now"])
   end

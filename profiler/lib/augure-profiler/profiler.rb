@@ -291,21 +291,21 @@ module AugureProfiler
         end
       end
       emit_csu_gadgets(facts)
-      emit_mr7_facts(facts)
+      emit_gadget_family_facts(facts)
     end
 
-    # The MR7 pack facts, derived from the gadgets the scan just
+    # The gadget-family facts, derived from the gadgets the scan just
     # collected: the packs' rules name the capability, not the gadget
     # (jop wants has_pivot_gadget/has_reg_control, setcontext_srop wants
     # has_syscall_gadget + sigreturn_frame). libc_present rides the
     # checksec pass: a dynamically linked binary carries libc imports.
-    MR7_REG_CONTROL = %w[pop_rdi_ret pop_rsi_ret pop_rsi_r15_ret
+    REG_CONTROL_GADGETS = %w[pop_rdi_ret pop_rsi_ret pop_rsi_r15_ret
       pop_rdi_rsi_rdx_ret pop_rdx_ret pop_rax_ret].freeze
-    def emit_mr7_facts(facts)
+    def emit_gadget_family_facts(facts)
       types = facts.to_s.scan(/gadget\("([a-z_0-9]+)"/).flatten
       facts.add("has_syscall_gadget", "true") if types.include?("syscall_ret")
       facts.add("has_pivot_gadget", "true") if types.include?("xchg_rsp_rax")
-      facts.add("has_reg_control", "true") if types.any? { |t| MR7_REG_CONTROL.include?(t) }
+      facts.add("has_reg_control", "true") if types.any? { |t| REG_CONTROL_GADGETS.include?(t) }
       facts.add("sigreturn_frame", "true") if types.include?("sigreturn")
     end
 

@@ -109,12 +109,12 @@ RSpec.describe AugureProfiler::Profiler do
     end
   end
 
-  describe "the static-pie twins (the lab's ret2partial_overwrite shape)" do
+  describe "static-pie binaries (the ret2partial_overwrite shape)" do
     let(:spie) { File.join(dir, "static_pie_nocanary") }
     let(:spie_canary) { File.join(dir, "static_pie_canary") }
     before { BinaryBuilder.static_pie(dir) }
 
-    it "finds the sof overflow in the embedded-libc twin (no PLT stubs)" do
+    it "finds the sof overflow in an embedded-libc binary (no PLT stubs)" do
       facts = described_class.new(spie).facts
       expect(facts.rel("vuln")).to include(["sof"])
       expect(facts.rel("vuln_function")).to eq([["vuln"]])
@@ -129,12 +129,12 @@ RSpec.describe AugureProfiler::Profiler do
       expect(facts.rel("canary")).to eq([["false"]])
     end
 
-    it "keeps the canary fact true on the protected twin" do
+    it "keeps the canary fact true on the protected variant" do
       facts = described_class.new(spie_canary).facts
       expect(facts.rel("canary")).to eq([["true"]])
     end
 
-    it "emits sym_addr facts for the static-pie twin (module-relative: the pie fact says so)" do
+    it "emits sym_addr facts for a static-pie binary (module-relative: the pie fact says so)" do
       # the partial-overwrite word slot consumes the LOW 16 bits of the
       # win symbol: the load base is page-aligned, the low bits never
       # move. The EXEC-only guard used to hide the whole symbol table.
