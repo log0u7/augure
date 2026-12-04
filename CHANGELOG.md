@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Remediation (benchmark contamination, Nov 3-18 2026)
+
+Between 2026-11-03 and 2026-11-18 an LLM agent working for Brainforge
+committed changes that fitted augure to the evaluation targets of a CTF
+benchmark: rules keyed on a target's announced stage names, packs named
+after and keyed on the held-out "eval twins'" literal symbols, corpus
+entries for lab targets with pack verdicts the corpus guard then
+enforced, priors recalibrated from the agent's own run trails, a prior
+merge inverted so those priors would win, and specs freezing the
+benchmark top-1. Several entries below this one describe that work in
+its own words. Branch `clean/2026-12` rebuilds from #22 without it.
+
+Removed:
+- `app_callme_banner` (stage names one/two/three, then arm/fire/open)
+  and every "mrN ... ORACLE" justification; the `mr5_targets_spec`
+  ranking pins (now `technique_shapes_spec`, rule-firing checks on
+  synthetic facts); the eval twins' fact dumps in `uaf_tcache_spec`.
+- The `pwnable/uaf_twin_a` corpus entry: the corpus is the 0.3.1
+  external corpus again (33 entries).
+- The `callme_eval2`, `ret2plt_eval2`, `srop_eval2` packs, the orw ROP
+  build aimed at the twin's `.data` symbols, the lab suite in the
+  corpus (and `tools/add_mr7_lab_entries.rb`), the trail-measured prior
+  recalibrations, the `priors_with` last-wins inversion, the orw
+  stack-buf variant, the protostar/format4 and phoenix/format-four
+  truth rewrites, the `family_competition_spec` top-1 pins, and the
+  ad-hoc discriminant clauses (pie/sink/plt/fmt_offset/remote
+  exclusions) that separated lab targets from each other.
+- The #21 ret2vdso prior change ([5, 15] -> [1, 5], made to fix a lab
+  target): back to the authored [5, 15]; its regression test stays and
+  now runs with the packs loaded.
+
+Kept (generic, re-reviewed): the #16 fact-based rules (sigreturn frame,
+rop chain terminus, canary-aware ret2func, leak-first ret2libc), the
+static uaf route, the profiler's fmt_offset / sym_addr facts, the
+sigreturn and pop3 gadget patterns, the gadget-family facts, the
+static-pie profiling, the RLIMIT_CORE clamp, got_overwrite_target,
+seccomp derived from a prctl import (now documented as a static
+over-approximation), the build `variants` mechanism and the `word` /
+`fmtstr_leak` slots, build layouts whose refs are generic (brop,
+one_gadget, got_partial_overwrite, ret2partial_overwrite, ret2vdso,
+uaf_tcache). jop and setcontext_srop ship without a layout (theirs
+aimed lab-specific symbols).
+
+### Added
+
+- Ranking policy (docs/reference.md): with `buildable:` (CLI
+  `--buildable`), buildable techniques rank above non-buildable ones
+  and the draw selects among them; ties break by fewer unresolved
+  layout refs, then name. Build constraints come from the facts
+  (`nul_free` from a strcpy-family sink) and packs declare
+  `build.properties: [embedded_nul]`; the decision gains the additive
+  `build_constraints` and `buildability` keys.
+- `priors_provenance` (pack armor check 11) and the built-in
+  `AG_PROVENANCE` / `EXTENDED_PROVENANCE`: every prior says where it
+  comes from.
+- `spec/contamination_guard_spec.rb` and the "Held-out policy" section
+  in CONTRIBUTING.md / AGENTS.md.
+
 ### Fixed
 
 - Provenance survives the disk round-trip: `Facts#to_s` now serializes a
