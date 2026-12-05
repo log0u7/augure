@@ -651,3 +651,18 @@ decision cannot tell techniques apart: `silent`, `tied`, `ambiguous` and
 `fact_indistinct` counters next to `correct`. `augure-benchmark <corpus>
 --families` prints it as a table. It only measures; it never changes a
 verdict, a prior or a corpus entry.
+
+### `Augure::DecisionRate`
+
+`measure(corpus, packs: nil, seeds: 1..20) -> {corpus_entries:, seeds:, paths:, rows:}`
+measures the correct-decision rate on a parsed corpus: per path (`builtin`,
+and `packs` when packs are given) the top-1, top-3 and
+documented-technique-applicable counts and the rate of the bandit's sampled
+selection over the seed range, each with a Wilson 95% interval, by suite
+and by documented technique. An entry the built-in table is silent on is
+listed, not counted. `render_markdown` and `render_text` print it.
+`augure-benchmark <corpus> --rate` prints the short form;
+`ruby tools/decision_rate.rb [--json | --write | --check]` is the report
+tool, and [`docs/decision-rate.md`](decision-rate.md) is the committed
+result. The rates are in-sample (the corpus is what the rules were authored
+from); read the report's own caveats before quoting a number.

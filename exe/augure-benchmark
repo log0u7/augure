@@ -11,17 +11,19 @@ require_relative "../lib/augure"
 
 threshold = 1.00
 families = false
+rate = false
 OptionParser.new do |opts|
-  opts.banner = "Usage: augure-benchmark <corpus.json> [--min-top1 N] [--families]"
+  opts.banner = "Usage: augure-benchmark <corpus.json> [--min-top1 N] [--families] [--rate]"
   opts.on("--min-top1 N", Float, "Fail below this top-1 concordance (default 1.00)") { |v| threshold = v }
   opts.on("--families", "Also print the per-family discrimination coverage (where Augure cannot tell techniques apart)") { families = true }
+  opts.on("--rate", "Also print the correct-decision rate with 95% intervals (in-sample, see docs/decision-rate.md)") { rate = true }
   opts.on("--version", "Print the version") do
     puts "augure #{Augure::VERSION} (benchmark)"
     exit 0
   end
 end.parse!(ARGV)
 
-path = ARGV.shift or abort("Usage: augure-benchmark <corpus.json> [--min-top1 N] [--families]")
+path = ARGV.shift or abort("Usage: augure-benchmark <corpus.json> [--min-top1 N] [--families] [--rate]")
 corpus = JSON.parse(File.read(path))
 meta_priors = corpus.dig("meta", "priors")
 
@@ -68,6 +70,12 @@ if families
   puts "  discrimination coverage per technique family (measurement only; no verdict is altered)"
   entries = corpus["suites"].values.flatten
   puts Augure::Coverage.render_discrimination(Augure::Coverage.discrimination(entries, priors: meta_priors))
+end
+
+if rate
+  puts
+  packs = Augure::PackLoader.load_dir(File.expand_path("../packs", __dir__))
+  puts Augure::DecisionRate.render_text(Augure::DecisionRate.measure(corpus, packs: packs))
 end
 
 if pct < threshold

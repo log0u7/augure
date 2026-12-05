@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- decision rate (A1): `Augure::DecisionRate`, `tools/decision_rate.rb` and
+  `augure-benchmark --rate` measure the correct-decision rate on the
+  external documented corpus (top-1, top-3, documented technique applicable,
+  and the bandit's sampled selection over a fixed seed range) with Wilson
+  95% intervals, for the built-in rules alone and with the shipped packs.
+  The report is committed (`docs/decision-rate.md`) and
+  `spec/augure/decision_rate_spec.rb` fails when it drifts from the code.
+  The rates are in-sample (the corpus is what the rules were authored
+  from), and the report says so. Measurement only: no verdict, prior or
+  corpus entry changes (33/33).
 - docs: `docs/review-log.md`, the dated record of manual reviews (the
   `uaf_twin_a` removal, the `ret2vdso` prior, the allowlist of external
   corpus names, the #16 to #22 changelog text) with what was checked and

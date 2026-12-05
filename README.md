@@ -157,6 +157,8 @@ Protostar, Phoenix and pwnable-style targets (16 built-in technique
 heads plus the 20 taught technique packs),
 and 5/5 multi-step plans including an externally documented kernel chain.
 CI runs [`augure-benchmark`](docs/reference.md#cli) and fails the build below 100%.
+The correct-decision rate, with confidence intervals and the in-sample caveat,
+is measured and committed in [`docs/decision-rate.md`](docs/decision-rate.md).
 
 Read that carefully: these are **predictions against frozen ground truth**,
 not field results. The success probabilities in the prior table are
