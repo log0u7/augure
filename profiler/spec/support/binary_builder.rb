@@ -381,6 +381,12 @@ module ProfilerBinaryBuilder
       static unsigned char in[512]; /* raw input stays OFF the stack: only the filtered copy lands there */
       __attribute__((noinline)) void vuln(void) {
         volatile unsigned char buf[256];
+        /* sentinel-fill so "the program never wrote this slot" is
+           distinguishable from "the program copied a NUL here": the
+           accepted-length probe counts only bytes actually stored, and
+           an uninitialised 0x00 left by a NUL-truncated copy would read
+           as an accepted NUL on hosts whose stack happens to be zeroed. */
+        for (long j = 0; j < (long) sizeof(buf); j++) buf[j] = 0xcc;
         long n = read(0, in, sizeof(in));
         long o = 0;
         for (long i = 0; i < n && o < (long) sizeof(buf); i++) {
