@@ -74,6 +74,14 @@ whose declared property violates a constraint as unbuildable - the
 rule still fires, the decision says why it cannot be built. This
 replaces technique-specific `not_fact sink ...` exclusions.
 
+A `build:` section may also declare `constraints:` explicitly: a list
+of constraint objects from the shared vocabulary (`nul_free`,
+`badchars`, `alignment`, `width_fit`, `offset_arith`, `length_fit`;
+see "Constraint language" in the reference). The pack loader rejects an
+unknown kind or a missing required field. Each decision candidate
+carries these merged with the fact-derived ones in its `constraints`
+list.
+
 Under `seccomp("true")` the `sh` stub is a booby trap (execve dies):
 the builder switches the stub to the orw chain (open/read/write,
 clean exit) with the flag path embedded.
