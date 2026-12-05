@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "augure/version"
+
 module AugureMcp
-  VERSION = "0.1.0"
+  VERSION = Augure::VERSION
 end

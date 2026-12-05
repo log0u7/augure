@@ -1,0 +1,5 @@
+// ret2vdso (pack): a stack overflow, NX on, PIE on, canary on: gadgets live in the vDSO
+nx("true").
+pie("true").
+canary("true").
+vuln_hint("unsafe_func:gets").

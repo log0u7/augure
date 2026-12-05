@@ -51,6 +51,8 @@ module AugureProfiler
       emit_symbols(facts)
       emit_gadgets(facts)
       emit_vuln_facts(facts)
+      emit_sink_hints(facts)
+      emit_seccomp_calls(facts)
       facts
     end
 
@@ -71,7 +73,7 @@ module AugureProfiler
       ObservedFacts.observe_leaks(trail, @path)
       ObservedFacts.observe_channel(trail, @path)
       if crash_input
-        ObservedFacts.qualify_crash(trail, @path, crash_input)
+        ObservedFacts.triage_crash(trail, @path, crash_input)
       elsif fuzz
         ObservedFacts.discover_and_qualify(trail, @path)
       end
@@ -101,6 +103,21 @@ module AugureProfiler
       # the buffer's argument index, derived off the frame: the exploit
       # addresses the leak/write without a runtime probe
       facts.add("fmt_offset", fmt[:fmt_offset].to_s) if fmt[:fmt_offset]
+    end
+
+    # V5: the broader static sinks, as vuln_hint candidates. Never a
+    # vuln: the label says "a call site of this class exists"; only the
+    # dynamic triage corroborates it into a vuln(...).
+    def emit_sink_hints(facts)
+      SinkScan.labels(@path).each { |label| facts.add("vuln_hint", "static_sink:#{label}") }
+    end
+
+    # C4: the seccomp control call READ off the call site (SeccompScan),
+    # not inferred from the prctl import. The engine derives seccomp only
+    # from prctl_set_seccomp / seccomp_syscall; the other values are kept
+    # for audit.
+    def emit_seccomp_calls(facts)
+      SeccompScan.calls(@path).each { |c| facts.add("seccomp_call", c) }
     end
 
     # the csu byte signatures, both known compiler flavors: the popper

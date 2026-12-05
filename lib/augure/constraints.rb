@@ -29,8 +29,10 @@ module Augure
   #                      OR no solver and the value is symbolic
   #   :"arithmetic-only" no solver; decided by the Ruby fast path only
   #
-  # Nothing is ever reported :proven without a solver actually returning a
-  # verdict. The fast path can agree with the solver, but it never borrows
+  # A solver verdict is decisive only about a CONCRETE value; on a symbolic
+  # value `sat` is :unknown, and offset_arith without base_align never
+  # reaches the solver (trivially satisfiable). Nothing is ever reported
+  # :proven without a solver actually returning a verdict. The fast path can agree with the solver, but it never borrows
   # its name.
   module Constraints
     KINDS = %w[nul_free badchars alignment width_fit offset_arith length_fit].freeze
@@ -137,15 +139,53 @@ module Augure
     #   consumer did not ask for.
     def check(raw, solver: nil, timeout: 10)
       c = normalize(raw)
-      if solver && SmtProcess.available?(solver)
-        case SmtProcess.solve(to_smt(c), solver: solver, timeout: timeout)
-        when :sat then result(c, :proven, true)
-        when :unsat then result(c, :refuted, false)
-        else result(c, :unknown, nil)
-        end
+      if solver && SmtProcess.available?(solver) && !trivially_satisfiable?(c)
+        label(c, SmtProcess.solve(to_smt(c), solver: solver, timeout: timeout))
       else
         verdict = arithmetic(c)
         verdict.nil? ? result(c, :unknown, nil) : result(c, :"arithmetic-only", verdict)
+      end
+    end
+
+    # True when a value the constraint is ABOUT is symbolic (nil): the
+    # query then asks "can SOME assignment satisfy this", not "does this
+    # value". Only a concrete value makes a solver verdict decisive about
+    # that value (CONTRACT-constraints.md section 4, honesty rule 4).
+    def symbolic?(raw)
+      c = raw.frozen? ? raw : normalize(raw)
+      case c["kind"]
+      when "nul_free", "badchars" then c["word"].nil?
+      when "alignment" then c["addr"].nil?
+      when "width_fit" then c["value"].nil?
+      when "length_fit" then c["length"].nil?
+      else false
+      end
+    end
+
+    # offset_arith without base_align is satisfiable for ANY target (a
+    # symbolic base absorbs the offset), so a solver `sat` proves nothing
+    # about alignment: it is decided by the fast path, never :proven
+    # (CONTRACT-constraints.md section 4, honesty rule 5).
+    def trivially_satisfiable?(raw)
+      c = raw.frozen? ? raw : normalize(raw)
+      c["kind"] == "offset_arith" && c["base_align"].nil?
+    end
+
+    # Map a solver verdict (:sat / :unsat / anything else) to the honest
+    # result for constraint +raw+. Pure: no solver runs here, so the label
+    # logic is testable without one.
+    #
+    #   concrete value:  sat -> proven, unsat -> refuted
+    #   symbolic value:  sat -> unknown (some value works says nothing
+    #                    about the value the build will carry),
+    #                    unsat -> refuted (NO value can satisfy it, which
+    #                    covers every concrete word too)
+    def label(raw, verdict)
+      c = normalize(raw)
+      case verdict
+      when :sat then symbolic?(c) ? result(c, :unknown, nil) : result(c, :proven, true)
+      when :unsat then result(c, :refuted, false)
+      else result(c, :unknown, nil)
       end
     end
 

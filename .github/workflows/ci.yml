@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   changes:
@@ -50,8 +51,53 @@ jobs:
           bundler-cache: true
       - name: Lint
         run: bundle exec standardrb
-      - name: Tests
+      # The anti-contamination guard (spec/contamination_guard_spec.rb) lives
+      # under spec/, so this step IS the required gate for it: a PR that
+      # leaks held-out/corpus material into the rules fails here, on both
+      # Ruby versions. Do not exclude it with --exclude-pattern or tags.
+      - name: Tests (main gem suite, includes the anti-contamination guard)
         run: bundle exec rspec
+
+  # The profiler sub-gem has no Gemfile/Rakefile of its own: its specs run
+  # from the repo root through the root bundle. `bundle exec rspec` (above)
+  # only covers spec/, so profiler/spec/ needs its own jobs.
+  #
+  # The split (nothing is dropped, it is only scheduled differently):
+  #   profiler       every PR + push: all profiler specs EXCEPT `:slow`
+  #                  (~30 s). The `:slow` tag marks the two specs that do a
+  #                  full-.text metasm disassembly (checksec_spec,
+  #                  sym_addr_spec, ~25 min locally).
+  #   profiler-slow  push to main + manual dispatch: ONLY the `:slow` specs.
+  #   Specs that need the local ROP Emporium cache report as pending on CI.
+  profiler:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - name: Install the tools the profiler specs drive (gcc/nm are preinstalled)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gdb
+      - name: Profiler specs (fast set, everything not tagged slow)
+        run: bundle exec rspec profiler/spec --tag '~slow'
+
+  profiler-slow:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.code == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - name: Profiler specs (slow set, full-.text metasm disassembly)
+        run: bundle exec rspec profiler/spec --tag slow
 
   parity:
     needs: changes

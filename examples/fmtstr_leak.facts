@@ -1,0 +1,8 @@
+// fmtstr_leak: a format-string vulnerability with a read primitive
+nx("true").
+pie("false").
+canary("false").
+relro("full").
+plt("printf").
+vuln_hint("unsafe_func:printf").
+fmtstr_read("true").

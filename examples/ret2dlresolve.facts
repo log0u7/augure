@@ -1,0 +1,8 @@
+// ret2dlresolve: a stack overflow, NX on, no PIE, lazy binding, writable relocations
+nx("true").
+pie("false").
+canary("false").
+relro("none").
+dt_lazy("true").
+reloc_writable("true").
+vuln_hint("unsafe_func:gets").

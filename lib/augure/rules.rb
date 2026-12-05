@@ -92,16 +92,19 @@ module Augure
           source: "the sigreturn pivot carries the syscall instruction" do |c|
           c.match "gadget", 0, "sigreturn"
         end
-        # The seccomp filter's control call: prctl(PR_SET_SECCOMP) /
-        # prctl(PR_SET_NO_NEW_PRIVS) is how a binary without libseccomp
-        # installs a filter. The import is a static over-approximation
-        # (prctl has other uses: PR_SET_NAME, PR_SET_DUMPABLE...): a
-        # false positive routes the orw pack and stands the execve
-        # techniques down. Documented as a known weakness; a filter
-        # read off the BPF program would be the stronger signal.
+        # The seccomp filter's control call, as the profiler's static scan
+        # READ it (SeccompScan): prctl(PR_SET_SECCOMP) or the seccomp(2)
+        # syscall. A prctl whose subcommand is benign (PR_SET_NAME,
+        # PR_SET_DUMPABLE...) is "prctl_other" and an undeterminable one
+        # "prctl_unresolved": neither claims a filter, so a bare prctl
+        # import no longer routes the orw pack nor stands the execve
+        # techniques down. PR_SET_NO_NEW_PRIVS alone installs no filter and
+        # is not matched. Residual limit: the filter's BPF program is not
+        # read, only that one is installed.
         b.rule :fam_seccomp_filter, %w[seccomp true],
-          source: "prctl import: the filter control call is in the binary" do |c|
-          c.match "plt", 0, "prctl"
+          source: "seccomp control call read statically: prctl(PR_SET_SECCOMP) " \
+                  "or seccomp(2)" do |c|
+          c.match "seccomp_call", 0, "prctl_set_seccomp|seccomp_syscall"
         end
         # A ROP chain needs a terminus: a syscall to aim, an arbitrary
         # write, a win function, or a PLT destination worth calling. A
@@ -122,7 +125,7 @@ module Augure
         b.rule :fam_chain_target_plt, %w[has_chain_target true],
           source: "a PLT destination (system, print_file, callme_*, " \
                   "ret2win, foothold) terminates the chain" do |c|
-          c.match "plt", 0, "system|print_file|callme_|ret2win|foothold"
+          c.match "plt", 0, "^system$|^print_file$|^callme_|^ret2win$|^foothold"
         end
         b.rule :enough_from_reg, %w[enough_gadgets true],
           source: "register control alone sustains a ROP chain" do |c|

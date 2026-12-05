@@ -46,6 +46,10 @@ A build layout is an ordered list of slots (data, in
 | `dword` | same | 4 bytes (x86), whatever the arch |
 | `shellcode` | `sh`, `bash`, `orw` (+ the flag path as the third element), or `file` with `--payload-file` | the assembled stub |
 | `chain` | one or more refs | one arch-width word per ref, in order |
+| `anchor` | a role: `bss`, `data` or `writable_scratch` | a writable scratch region named by ROLE, resolved by the consumer; never an address or a target symbol |
+
+An `anchor:ROLE` ref is accepted in a `chain` slot as well. The role set
+is closed: a literal address or a symbol name is rejected at pack load.
 
 The `chain` refs resolve against the facts, loud `BuildError` on any
 missing piece: `gadget:TYPE`, `plt_addr:NAME`, `got_addr:NAME` (the
@@ -73,6 +77,25 @@ facts (a strcpy-family `sink` yields `nul_free`) and marks a technique
 whose declared property violates a constraint as unbuildable - the
 rule still fires, the decision says why it cannot be built. This
 replaces technique-specific `not_fact sink ...` exclusions.
+
+`embedded_nul` is DERIVED from the layout, per variant: a `const:<int>`
+slot whose 8-byte word contains a `0x00` byte makes that variant
+NUL-bearing (`Buildability.nul_bearing_constraints` returns the
+matching `nul_free` constraints, labelled `<slot-type>[<index>]`). A
+technique is unbuildable under `nul_free` only when EVERY variant is
+NUL-bearing; a pack with one NUL-free variant stays buildable. The
+declared `embedded_nul` stays accepted: it is the fallback for a variant
+that pins no concrete word (nothing to derive from), and it never
+overrides the derivation for a variant that does. The `nul_free` check
+in `verified` reports the best variant's verdict.
+
+A `build:` section may also declare `constraints:` explicitly: a list
+of constraint objects from the shared vocabulary (`nul_free`,
+`badchars`, `alignment`, `width_fit`, `offset_arith`, `length_fit`;
+see "Constraint language" in the reference). The pack loader rejects an
+unknown kind or a missing required field. Each decision candidate
+carries these merged with the fact-derived ones in its `constraints`
+list.
 
 Under `seccomp("true")` the `sh` stub is a booby trap (execve dies):
 the builder switches the stub to the orw chain (open/read/write,

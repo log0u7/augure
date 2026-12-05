@@ -201,7 +201,13 @@ module Augure
     # BUILDER its assembly order) must name its own technique and use
     # the slot vocabulary only. The consumer (lictor's PayloadBuilder)
     # interprets the slots; here we gate the vocabulary.
-    BUILD_SLOTS = %w[padding qword dword word shellcode chain fmtstr_leak].freeze
+    BUILD_SLOTS = %w[padding qword dword word shellcode chain fmtstr_leak anchor].freeze
+
+    # The generic writable anchor: a layout names a writable scratch
+    # region by ROLE (["anchor", "bss"], or an "anchor:bss" ref in a
+    # chain slot), never by an address or a target symbol. The consumer
+    # resolves the role against the binary it profiled.
+    ANCHOR_ROLES = %w[bss data writable_scratch].freeze
 
     # armor check 9: the optional detection: section - the DEFENDER
     # side of the technique (the corpus read backwards). Constrained
@@ -257,7 +263,25 @@ module Augure
       unless valid_properties?(build["properties"])
         reject "build: properties must be from #{Buildability::PROPERTY_VIOLATES.keys.inspect}"
       end
-      @build = build
+      @build = build.merge("constraints" => validate_build_constraints(build["constraints"])).compact
+    end
+
+    # build.constraints (optional): the preconditions the pack declares on
+    # its own payload, as CONTRACT-constraints.md section-2 objects. The
+    # vocabulary and the per-kind required fields are the registry's own
+    # (Constraints.normalize), so a pack cannot declare what the verifier
+    # cannot check.
+    def validate_build_constraints(list)
+      return nil if list.nil?
+
+      unless list.is_a?(Array) && list.all? { |c| c.is_a?(Hash) }
+        reject "build: constraints must be a list of constraint objects (kind: #{Constraints::KINDS.join(", ")})"
+      end
+      list.each_with_index.map do |c, i|
+        Constraints.normalize(c)
+      rescue Error, ArgumentError, TypeError => e
+        reject "build: constraints[#{i}]: #{e.message}"
+      end.uniq
     end
 
     def valid_properties?(props)
@@ -268,7 +292,19 @@ module Augure
 
     def slot_layout?(layout)
       layout.is_a?(Array) && !layout.empty? &&
-        layout.all? { |slot| slot.is_a?(Array) && BUILD_SLOTS.include?(slot[0]) }
+        layout.all? { |slot| slot.is_a?(Array) && BUILD_SLOTS.include?(slot[0]) && valid_anchors?(slot) }
+    end
+
+    def valid_anchors?(slot)
+      if slot[0] == "anchor"
+        reject "build: anchor slot needs one role from #{ANCHOR_ROLES.inspect}" unless slot.size == 2 && ANCHOR_ROLES.include?(slot[1])
+      end
+      slot[1..].each do |ref|
+        next unless ref.is_a?(String) && ref.start_with?("anchor:")
+
+        reject "build: anchor role #{ref.delete_prefix("anchor:").inspect} not in #{ANCHOR_ROLES.inspect}" unless ANCHOR_ROLES.include?(ref.delete_prefix("anchor:"))
+      end
+      true
     end
 
     def valid_variants?(variants)

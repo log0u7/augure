@@ -1,0 +1,7 @@
+// stack_pivot: a stack overflow, NX on, too little stack for the chain, an xchg pivot
+nx("true").
+pie("false").
+canary("false").
+limited_stack("true").
+vuln_hint("unsafe_func:gets").
+gadget("xchg_rax_rsp", 4198900).

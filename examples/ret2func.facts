@@ -1,0 +1,8 @@
+// ret2func: a stack overflow, a win-style function, no PIE
+nx("true").
+pie("false").
+canary("false").
+relro("partial").
+plt("gets").
+target_function("true").
+vuln_hint("unsafe_func:gets").

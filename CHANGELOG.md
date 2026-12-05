@@ -7,6 +7,163 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- decision rate (A1): `Augure::DecisionRate`, `tools/decision_rate.rb` and
+  `augure-benchmark --rate` measure the correct-decision rate on the
+  external documented corpus (top-1, top-3, documented technique applicable,
+  and the bandit's sampled selection over a fixed seed range) with Wilson
+  95% intervals, for the built-in rules alone and with the shipped packs.
+  The report is committed (`docs/decision-rate.md`) and
+  `spec/augure/decision_rate_spec.rb` fails when it drifts from the code.
+  The rates are in-sample (the corpus is what the rules were authored
+  from), and the report says so. Measurement only: no verdict, prior or
+  corpus entry changes (33/33).
+- docs: `docs/review-log.md`, the dated record of manual reviews (the
+  `uaf_twin_a` removal, the `ret2vdso` prior, the allowlist of external
+  corpus names, the #16 to #22 changelog text) with what was checked and
+  what was flagged.
+- solvers: `Augure::Solvers`, a pluggable adapter interface for the SMT
+  backend (`#name`, `#available?`, `#solve(smt, timeout:)`), with adapters
+  for z3, bitwuzla and cvc5, a generic one for any stdin SMT-LIB binary,
+  `Solvers.register` for others, and selection by name, path, instance or
+  `:auto` (which honours `AUGURE_SOLVER`). `SmtProcess` keeps its API and
+  routes through it; a verdict is now read only from a line that is exactly
+  `sat` or `unsat`. The abstraction is tested without any solver binary
+  (`spec/augure/solvers_spec.rb`); the per-solver real runs skip, with a
+  reason, when the solver is absent. bitwuzla and cvc5 are pluggable and
+  documented (`docs/reference.md`), not validated against a real binary.
+- examples: `examples/` holds nineteen replayable, synthetic fact files, one
+  per technique family Augure decides (sixteen built-in, three from the
+  shipped packs), an `examples.json` manifest of the expected decisions,
+  `examples/replay.rb` (runs the real CLI, prints facts then decision,
+  exits non-zero on drift) and an index in `examples/README.md`.
+  `spec/examples_spec.rb` replays them in the suite and refuses a facts file
+  that duplicates a corpus entry.
+- weighted facts ("ProbLog light", N1): an optional per-fact confidence in
+  [0.0, 1.0] (`Facts#add(..., confidence:)`, `// confidence=0.6` marker),
+  metadata on the fact instance with no schema or arity change. It
+  multiplies along a derivation (best derivation per technique, clamped),
+  and weights the ranking key, the Thompson draw and the MCTS stage
+  success. Default 1.0 is the identity: unweighted decisions and the
+  33/33 concordance are bit-for-bit unchanged. `decision.confidence` is an
+  additive field, present only when a weight applies. A confidence is never
+  a proof: it neither removes a technique nor affects `verified`. See
+  `docs/reference.md`, "Weighted facts".
+- explain: additive `explain.chain` (`Augure::Explain`), the audit chain
+  fact (provenance: measured / suggested / default / derived) -> rule (id,
+  origin, `source:`) -> prior (value + provenance) -> ranking / class /
+  buildable rank / selected / plan step, per applicable technique.
+  `explain.provenance` is unchanged. Documented in
+  `docs/explanation-explain-chain.md`.
+- coverage: `Coverage.discrimination` and `augure-benchmark --families`
+  measure, per technique family of the external corpus, where Augure
+  cannot discriminate: silent (no built-in rule), tied / ambiguous
+  (top-1 vs top-2 prior-mean gap under 0.05) and fact-indistinct (the
+  truth has no evidence fact a rival lacks). Measurement only: no verdict,
+  prior or corpus entry changes (33/33 concordance unchanged).
+- conformance: `Augure::Conformance` (`require "augure/conformance"`), a
+  second, independent derivation of the honesty claims. It re-derives the
+  solver-free verdicts of all six constraint kinds (byte-level via
+  `pack`, `modulo`, exact Rationals), the solver-verdict -> honest-status
+  mapping (a declarative table), and the class-vs-buildable rankings,
+  `verified` checks and `build_constraints` of a decision, then reports
+  every disagreement by subject. Synthetic shapes only; the rule engine's
+  applicable set is an input and a real solver is never run.
+
+### Fixed
+
+- rules: `fam_chain_target_plt` matched its PLT destinations as unanchored
+  substrings, so any import containing `system` (`filesystem_init`) or
+  `ret2win` counted as a chain terminus and made `rop` applicable from a
+  lone pop gadget. The names are now anchored (`^system$`, `^print_file$`,
+  `^ret2win$`, and the `callme_` / `foothold` prefixes). No corpus verdict
+  moves (33/33).
+
+### Changed
+
+- packaging: the three gems are released in lockstep from one source of
+  truth, `lib/augure/version.rb` (profiler 0.0.3 and mcp 0.1.0 become
+  0.3.1; both depend on `augure ~> <that version>`). The gemspecs list
+  files relative to their directory, ship no `docs/art/`, spec, tool or
+  dev file, add a LICENSE and README to the sub-gems, drop the duplicate
+  `homepage_uri` (the `gem build` warning) and set `bug_tracker_uri` and
+  `rubygems_mfa_required`. `spec/packaging_spec.rb` pins all of it, plus a
+  smoke test of every `exe/` entrypoint.
+- ci: the profiler sub-gem specs (`profiler/spec/`) now run in CI. A
+  `profiler` job runs everything not tagged `:slow` on every PR and push;
+  a `profiler-slow` job runs the two full-.text metasm specs
+  (`checksec_spec`, `sym_addr_spec`, tagged `:slow`) on push to main and
+  on manual dispatch. The main `test` job is documented as the required
+  gate for the anti-contamination guard.
+- seccomp: the fact is derived from the prctl SUBCOMMAND, not the mere
+  `prctl` import. New closed fact `seccomp_call` (`prctl_set_seccomp`,
+  `seccomp_syscall`, `prctl_other`, `prctl_unresolved`), emitted by the
+  profiler's new `SeccompScan` (call-site read of `prctl`'s first
+  argument, `syscall(317)`, inline `syscall` with rax=317 / prctl rax=157
+  rdi=22). Only the first two derive `seccomp("true")`; an undeterminable
+  subcommand claims nothing. `plt("prctl")` alone no longer derives
+  seccomp (benign PR_SET_NAME/PR_SET_DUMPABLE false positive removed);
+  fact files that relied on it must carry `seccomp_call`/`seccomp`. No
+  corpus verdict moves (33/33).
+- buildability: `embedded_nul` is derived from the concrete layout slots
+  per build variant (`Buildability.nul_bearing_constraints`,
+  `variant_properties`), not only from a blanket `build.properties`
+  declaration. A pack is unbuildable under `nul_free` only if every
+  variant is NUL-bearing; the declaration remains a fallback for a
+  variant with no concrete word. The `verified` `nul_free` check reports
+  the best variant.
+- constraints: honest proof strength. A solver `sat` on a symbolic value
+  (`word`/`addr`/`value`/`length` null) is now `unknown`, not `proven`
+  (`unsat` stays `refuted`); `offset_arith` without `base_align` is
+  `arithmetic-only` (trivially satisfiable, solver not consulted). New
+  pure `Constraints.label`, `.symbolic?`, `.trivially_satisfiable?`.
+  CONTRACT-constraints.md section 4 rules 4-5 (Lictor must mirror).
+
+### Added
+
+- profiler: `MetasmTrace.write_site` documents its attribution limit and
+  adds a best-effort syscall pass. A hardware watchpoint cannot see a
+  kernel write, so a `read()` overflow proved nothing; the new pass steps
+  syscall by syscall and proves the write only when the return slot is
+  intact at the syscall-entry stop and carries the input at the exit stop
+  of the same syscall. The user call site is the first stack word that
+  points into the image and follows a call instruction; if none validates
+  the site stays the libc wrapper (`call_site: false`), never a guess.
+  Frame unwinding is a TODO. Documented in `docs/reference.md`.
+- profiler: `ObservedFacts.observe_channel` sweeps ALL 256 byte values
+  (was 4 fixed candidates) and records every truncating/transforming
+  byte as an observed `input_badchar`. Batched probes (24-byte chunks
+  behind a marker, first-failing-byte located by the accepted run,
+  confirmed in isolation, input caps bound the chunk): ~11 runs for a
+  clean channel, +2 per bad byte. Specs on `scanf("%s")` (exactly
+  `\t\n\v\f\r` and space), a custom filter with a known reject set, and a
+  length-capped input (no byte blamed).
+- facts: `libc_offset(symbol, glibc_minor, offset)`, a closed-schema fact
+  carrying a libc symbol offset from an external libc database, read
+  with `glibc_minor`. Generic libc symbol vocabulary, bounded offset,
+  never accepted from the suggest path (database provenance only).
+- profiler: broader static sink detection (`SinkScan`). Every PLT call
+  site of `gets`/`strcat`/`sprintf`/`vsprintf`, `memcpy`/`memmove` and
+  `read` (runtime vs constant length), `malloc`/`calloc`/`realloc`/`free`,
+  and printf-family calls with a non-literal format becomes a
+  `vuln_hint("static_sink:<label>")` with `:static` provenance. A sink is a
+  candidate and never a `vuln`; a spec pins that no label derives one.
+- profiler: richer observed crash triage (`ObservedFacts.triage_crash`).
+  A crash is classified into a `vuln` class only from observation, in
+  order: a proven input-carrying return-slot write (`sof`); an
+  unambiguous glibc abort message (`double_free`, `heap_overflow`); a
+  traced fault whose access kind (decoded from the faulting instruction
+  against the siginfo address) and region (the fault lies just past the
+  heap/stack mapping) were established (`heap_overflow`, `oob_read`,
+  `oob_write`). Ambiguous aborts (`double free or corruption (out)`,
+  `invalid pointer`) record nothing. `uaf`, `off_by_one`, `int_overflow`,
+  `type_confusion`, `uninit` are not observed by any layer yet.
+- `vuln` is now a closed value domain (`sof fmtstr heap uaf heap_overflow
+  double_free oob_read oob_write off_by_one int_overflow type_confusion
+  uninit`): a typo'd class fails loudly instead of silently matching no
+  rule. The evidence each class needs is documented in `docs/reference.md`.
+
 ### Remediation (benchmark contamination, Nov 3-18 2026)
 
 Between 2026-11-03 and 2026-11-18 an LLM agent working for Brainforge
@@ -53,6 +210,28 @@ aimed lab-specific symbols).
 
 ### Added
 
+- **Technique class vs buildable attempt**: `class_ranking` (which
+  technique class applies, independent of buildability) and
+  `buildable_ranking` (restricted to candidates with a usable layout and
+  no violated constraint) are official, always-present decision fields,
+  documented in the reference; `analyze` prints both. `ranking` is
+  unchanged, so the corpus contract is untouched.
+- **Generic writable anchor** in the build slot vocabulary: an `anchor`
+  slot (and `anchor:ROLE` chain refs) names a writable scratch region by
+  role from a closed set (`bss`, `data`, `writable_scratch`), never by an
+  address or a target symbol. The jop and setcontext_srop packs still
+  ship without a layout (see the Remediation note): giving them one is
+  deferred until the consumer interprets the anchor slot.
+- **Explicit `constraints:` per decision candidate** (CONTRACT section
+  6). A pack's optional `build.constraints` declares section-2
+  constraint objects (vocabulary and required fields gated at load);
+  `Pipeline.analyze` adds `decision[:candidates]`, one
+  `{technique:, constraints:}` per applicable technique in ranking
+  order, the declared constraints merged with the fact-derived ones and
+  de-duplicated. `build_constraints` is kept.
+- `observed_outcome("tech","reason")` in the closed fact schema (two
+  free-text strings): the typed-failure atom a consumer emits after an
+  attempt now round-trips instead of being rejected as unknown.
 - **SMT wired as a check registry** (docs/adr/0004, supersedes the
   posture of lictor's ADR 0002 that SMT was an unwired seam). A shared,
   serializable **constraint language** (`Augure::Constraints`,
@@ -112,15 +291,13 @@ aimed lab-specific symbols).
   suggested-only fact with a `// suggested` marker, and `Facts.parse`
   restores it as the weaker provenance class. Before, the `lictor suggest`
   round-trip re-ingested every LLM proposal as `measured`, opening the
-  fmtstr corroboration gate on facts the profiler never saw (measured on
-  the brainforge srop-001 and ret2libc-001 trails). The marker can only
-  demote, never promote: a hand-edited line cannot open a closed gate.
+  fmtstr corroboration gate on facts the profiler never saw. The marker
+  can only demote, never promote: a hand-edited line cannot open a closed gate.
 
 - The fmtstr corroboration gate: a suggested-only `vuln("fmtstr")` could
   fire fmtstr techniques through the weak `plt("printf")`/`plt("snprintf")`
-  corroboration path, flipping routing away from the correct static rule
-  (measured on the brainforge uaf_heap-001 and ret2libc-001 trails). The
-  four fmtstr rules now corroborate a suggested-only vuln with measured
+  corroboration path, flipping routing away from the correct static rule.
+  The four fmtstr rules now corroborate a suggested-only vuln with measured
   strong signals only: `fmtstr_read`, or an explicit
   `vuln_hint(unsafe_func:printf|sprintf)` from the profiler. Plain
   `plt("printf")` presence is no longer sufficient. Corpus conformance
@@ -131,14 +308,12 @@ aimed lab-specific symbols).
 - The uaf_tcache static route: when the profiler measures malloc + free
   in the PLT and no vuln("heap") fact, the technique is applicable from
   the measured facts alone - previously it required the suggest LLM's
-  vuln("uaf") fact, and its absence left the technique unreachable
-  (0/40 rollouts on the MR6 uaf twins). Corpus entry `pwnable/uaf_twin_a`
-  locks the rule through the pack_verdict guard; the benchmark count
-  moves 33 -> 34 (both frozen at 100% concordance).
+  vuln("uaf") fact, and its absence left the technique unreachable. The
+  rule is tested on synthetic shapes (`spec/augure/uaf_tcache_spec.rb`);
+  the corpus stays at 33 entries (see the Remediation note).
 
-- The MR5 lab technique classes, encoded as rules so the measured
-  2026-11-03 decision log routes them right (each rule cites the
-  target's ORACLE.md as provenance):
+- Technique classes encoded as fact-based rules (each one's provenance
+  is the facts it keys on):
   - `app_ret2libc_leak_first`: PIE + partial RELRO + `puts@plt` +
     register control is the leak-first ret2libc (leak GOT[puts],
     compute the base, strike `system`), not a bare leak discipline.
@@ -155,16 +330,13 @@ aimed lab-specific symbols).
   - `app_ret2plt_leak` stands down under partial RELRO: there the
     leak serves the leak-first ret2libc; the pure-PLT leak discipline
     owns the full-RELRO shape.
-  - `callme` pack: `app_callme_banner` - the three announced helpers
-    (leaked_address one/two/three) plus the pop3 gadget fire the
-    3-argument flow when the helpers are local, not PLT imports.
   - `uaf_tcache` pack: `app_uaf_tcache_safelink` - glibc >= 2.32
     safe-linking plus a heap function pointer documents the
     fn-pointer overwrite path.
   - `ret2partial_overwrite` pack stands down when a leak primitive or
     a libc anchor exists: the byte hop is the no-leak fallback.
-- `spec/augure/mr5_targets_spec.rb`: the ten MR5 fact shapes, each
-  freezing the ORACLE's expected proposal as ranking top-1.
+- `spec/augure/technique_shapes_spec.rb`: rule-firing checks on synthetic
+  fact shapes (no ranking pinned on a benchmark target).
 
 ### Fixed
 

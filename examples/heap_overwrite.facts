@@ -1,0 +1,3 @@
+// heap_overwrite: a heap vulnerability on dlmalloc
+vuln("heap").
+allocator("dlmalloc").

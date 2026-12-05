@@ -1,0 +1,7 @@
+// got_overwrite: a stack overflow, NX on, a GOT slot to retarget, relro not full
+nx("true").
+pie("false").
+canary("false").
+relro("partial").
+vuln_hint("unsafe_func:gets").
+got_overwrite_target("true").

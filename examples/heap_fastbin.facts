@@ -1,0 +1,4 @@
+// heap_fastbin: a heap vulnerability on a pre-tcache glibc
+vuln("heap").
+allocator("ptmalloc2").
+glibc_minor(23).

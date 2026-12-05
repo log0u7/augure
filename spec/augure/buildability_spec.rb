@@ -103,4 +103,65 @@ RSpec.describe Augure::Buildability do
       expect(decision[:buildability]["aa_missing"][:unresolved]).to eq(2)
     end
   end
+
+  # C3: embedded_nul is derived from the concrete layout slots, per
+  # variant, instead of being a blanket declared property.
+  describe "NUL derived from the layout, per variant" do
+    let(:nul_variant) { ["variant_nul", [["chain", "gadget:pop_rdi_ret", "const:0"]]] }
+    let(:clean_variant) { ["variant_clean", [["chain", "gadget:pop_rdi_ret", "const:4702111234474983745"]]] }
+
+    def build_of(*variants, properties: nil)
+      b = {"variants" => variants.map { |n, l| {"name" => n, "layout" => l} }}
+      b["properties"] = properties if properties
+      b
+    end
+
+    it "derives nul_free constraints only for the NUL-bearing slots of each variant" do
+      derived = described_class.nul_bearing_constraints(build_of(nul_variant, clean_variant))
+      expect(derived["variant_clean"]).to eq([])
+      expect(derived["variant_nul"]).to eq(
+        [Augure::Constraints.normalize("kind" => "nul_free", "slot" => "chain[0]", "word" => 0, "width" => 8)]
+      )
+    end
+
+    it "marks a pack buildable under a NUL-terminated sink when one variant is NUL-free, with no declaration" do
+      p = pack("aa_mixed", priors: [5, 5], build: build_of(nul_variant, clean_variant))
+      decision = Augure::Pipeline.analyze(facts: facts + %(sink("strcpy").\n), packs: [p], plan: false, buildable: [])
+      expect(decision[:buildability]["aa_mixed"][:buildable]).to be(true)
+    end
+
+    it "is unbuildable only when EVERY variant carries a NUL, even with no declaration" do
+      other = ["variant_nul2", [["chain", "const:1094795585"]]]
+      p = pack("aa_allnul", priors: [5, 5], build: build_of(nul_variant, other))
+      decision = Augure::Pipeline.analyze(facts: facts + %(sink("strcpy").\n), packs: [p], plan: false, buildable: [])
+      expect(decision[:buildability]["aa_allnul"]).to include(buildable: false)
+      expect(decision[:buildability]["aa_allnul"][:reason]).to match(/nul_free/)
+    end
+
+    it "treats the declared flag as a fallback, not an override, for a variant with concrete words" do
+      p = pack("aa_decl", priors: [5, 5], build: build_of(clean_variant, properties: ["embedded_nul"]))
+      decision = Augure::Pipeline.analyze(facts: facts + %(sink("strcpy").\n), packs: [p], plan: false, buildable: [])
+      expect(decision[:buildability]["aa_decl"][:buildable]).to be(true)
+    end
+
+    it "still honours the declaration for a variant with nothing concrete to derive from" do
+      p = pack("aa_blind", priors: [5, 5],
+        build: build_of(["only", [["qword", "win"]]], properties: ["embedded_nul"]))
+      decision = Augure::Pipeline.analyze(facts: facts + %(sink("strcpy").\n), packs: [p], plan: false, buildable: [])
+      expect(decision[:buildability]["aa_blind"]).to include(buildable: false)
+    end
+
+    it "reports the best variant's nul_free check, arithmetic-only without a solver" do
+      p = pack("aa_chk", priors: [5, 5], build: build_of(nul_variant, clean_variant))
+      decision = Augure::Pipeline.analyze(facts: facts + %(sink("strcpy").\n), packs: [p], plan: false, buildable: [])
+      expect(decision[:verified]["aa_chk"][:checks]["nul_free"])
+        .to eq(kind: "nul_free", status: :"arithmetic-only", feasible: true)
+    end
+
+    it "reports a refuted-shape check when every variant carries a NUL" do
+      p = pack("aa_chk2", priors: [5, 5], build: build_of(nul_variant))
+      decision = Augure::Pipeline.analyze(facts: facts + %(sink("strcpy").\n), packs: [p], plan: false, buildable: [])
+      expect(decision[:verified]["aa_chk2"][:checks]["nul_free"]).to include(feasible: false)
+    end
+  end
 end

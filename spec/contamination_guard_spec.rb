@@ -28,7 +28,7 @@ RSpec.describe "contamination guard (held-out policy)" do
   external_corpus_names = %w[callme_one callme_two callme_three callme_ print_file ret2win foothold]
   allowed = (generic_names + external_corpus_names).to_set
 
-  symbol_relations = %w[plt plt_addr got_addr sym_addr leaked_address win_symbol sink]
+  symbol_relations = %w[plt plt_addr got_addr sym_addr leaked_address win_symbol sink libc_offset]
 
   literals = lambda do |kind, value|
     next [value] unless kind == :match

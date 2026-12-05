@@ -1,0 +1,8 @@
+// ret2csu: a stack overflow, NX on, the __libc_csu_init gadget family
+nx("true").
+pie("false").
+canary("false").
+plt("gets").
+vuln_hint("unsafe_func:gets").
+gadget("csu_popper", 4198826).
+gadget("csu_caller", 4198800).

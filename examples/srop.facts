@@ -1,0 +1,7 @@
+// srop: a stack overflow, NX on, a sigreturn gadget that carries the syscall
+nx("true").
+pie("false").
+canary("false").
+vuln_hint("unsafe_func:gets").
+gadget("sigreturn", 4198700).
+gadget("syscall_ret", 4198702).

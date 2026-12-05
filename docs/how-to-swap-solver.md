@@ -29,10 +29,12 @@ status = Augure::SmtProcess.solve(smt, solver: "z3")
 # => :sat
 ```
 
-`SmtProcess` drives z3 through `-in` and cvc5 through `--lang=smt2 -`
-so they read the query from stdin; any other binary is run as-is (it
+`SmtProcess` hands the query to a solver adapter (`Augure::Solvers`):
+z3 is driven through `-in` and cvc5 through `--lang=smt2 -` so they read
+the query from stdin; bitwuzla and any other binary are run as-is (they
 should read SMT-LIB v2 from stdin). `SmtProcess.find_solver` returns the
-first of z3 / bitwuzla / cvc5 on `PATH`, or `nil`.
+first of z3 / bitwuzla / cvc5 on `PATH`, or `nil`. To pick a backend, or to
+plug your own, see "`Augure::Solvers`" in the [reference](reference.md).
 
 For byte and address questions, reach for the **constraint language**
 (`Augure::Constraints`, docs/reference.md) rather than a hand-written
@@ -69,7 +71,8 @@ logged, never a crash. Treat `:unknown` as "do not claim verified".
 Augure::SmtProcess.solve(smt, solver: "bitwuzla", timeout: 5)
 ```
 
-- `solver` - any binary that reads SMT-LIB v2 on stdin.
+- `solver` - a name (`"z3"`, `"bitwuzla"`, `"cvc5"`), a path, `:auto`, or an
+  adapter object; any other binary reading SMT-LIB v2 on stdin is run as-is.
 - `timeout` - seconds (default 10). Expiry returns `:unknown` and kills the
   child process.
 

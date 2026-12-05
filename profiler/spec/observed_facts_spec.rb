@@ -29,6 +29,14 @@ RSpec.describe AugureProfiler::ObservedFacts do
       expect(trail.verified?("vuln", "sof")).to be true
     end
 
+    it "records a read()-syscall overflow as an observed sof at the image call site" do
+      bin = ProfilerBinaryBuilder.read_overflow(dir)
+      site = described_class.qualify_crash(trail, bin, ("C" * 200).b)
+      expect(site).not_to be_nil
+      expect(trail.observed?("vuln", "sof")).to be true
+      expect(trail.facts.rel("write_site")).to eq([["image"]])
+    end
+
     it "does not record a fact for an input that cannot be proven to overflow" do
       bin = ProfilerBinaryBuilder.dyn_overflow(dir)
       expect(described_class.qualify_crash(trail, bin, "ok".b)).to be_nil
@@ -48,14 +56,43 @@ RSpec.describe AugureProfiler::ObservedFacts do
   end
 
   describe ".observe_channel" do
-    it "observes the accepted length and the truncating bytes of scanf(%s)" do
+    def badchars
+      trail.facts.rel("input_badchar").to_a.flatten.sort
+    end
+
+    it "observes the accepted length and EXACTLY the whitespace bytes scanf(%s) stops at" do
       bin = ProfilerBinaryBuilder.scanf_word(dir)
       described_class.observe_channel(trail, bin)
       expect(trail.facts.rel("input_max_len")).not_to be_nil
-      bad = trail.facts.rel("input_badchar").to_a.flatten
-      # scanf("%s") stops at whitespace (0x20) and newline (0x0a)
-      expect(bad).to include(0x0a)
+      # isspace() in the C locale: \t \n \v \f \r and space - nothing else
+      expect(badchars).to eq([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20])
       expect(trail.observed?("input_badchar", 0x0a)).to be true
+    end
+
+    it "finds every byte of a custom filter's reject set, including ones outside the old 4-byte list" do
+      bin = ProfilerBinaryBuilder.byte_filter(dir)
+      described_class.observe_channel(trail, bin)
+      expect(badchars).to eq(ProfilerBinaryBuilder::FILTER_REJECTS.sort)
+      # the old fixed candidates {0x00,0x0a,0x20,0xff}: 0x20 and 0xff pass here
+      expect(badchars).not_to include(0x20, 0xff)
+    end
+
+    it "records the badchars with :observed provenance" do
+      bin = ProfilerBinaryBuilder.byte_filter(dir)
+      described_class.observe_channel(trail, bin)
+      expect(trail.provenance_of("input_badchar", 0x2f)).to eq([:observed])
+    end
+
+    it "does not blame an innocent byte for a LENGTH cap" do
+      bin = ProfilerBinaryBuilder.capped_input(dir)
+      described_class.observe_channel(trail, bin)
+      expect(trail.facts.rel("input_badchar")).to be_nil
+    end
+
+    it "honours a narrowed candidate list (the sweep is a default, not a requirement)" do
+      bin = ProfilerBinaryBuilder.byte_filter(dir)
+      described_class.observe_channel(trail, bin, bad_candidates: [0x0a, 0x20, 0x80])
+      expect(badchars).to eq([0x0a, 0x80])
     end
   end
 

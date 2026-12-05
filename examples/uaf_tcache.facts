@@ -1,0 +1,4 @@
+// uaf_tcache (pack): a use-after-free on a tcache allocator
+vuln("uaf").
+allocator("tcache").
+glibc_minor(31).

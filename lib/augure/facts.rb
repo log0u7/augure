@@ -22,6 +22,9 @@ module Augure
       "crash_site" => 1, "vuln_function" => 1, "sink" => 1, "leaked_address" => 2,
       "has_reg_control" => 1, "has_pivot_gadget" => 1, "has_syscall_gadget" => 1,
       "plt_addr" => 2, "got_addr" => 2, "cve" => 1, "sym_addr" => 2,
+      # the seccomp control call a static scan READ (docs/reference.md,
+      # "seccomp_call"): which prctl subcommand / syscall, never mere presence
+      "seccomp_call" => 1,
       # --- dynamic-analysis observed facts (profiler dynamic layer) ---
       # Emitted only with :observed provenance by the metasm/gdb tracer.
       # input_max_len: the length the input path actually accepted.
@@ -30,7 +33,13 @@ module Augure
       # write_site/observed_transition: the proven overflow write locus
       # (by runtime module, generic label) and a minimal protocol step.
       "input_max_len" => 1, "input_badchar" => 1, "leak_region" => 1,
-      "write_site" => 1, "observed_transition" => 1
+      "write_site" => 1, "observed_transition" => 1,
+      # typed failure of an attempt, emitted by the consumer: (tech, reason)
+      "observed_outcome" => 2,
+      # libc symbol offset from an EXTERNAL libc database, one row per
+      # (symbol, glibc_minor): libc_offset("system", 36, <offset>). Read it
+      # with glibc_minor(36) (docs/reference.md, "libc_offset").
+      "libc_offset" => 3
     }.freeze
 
     STRING_TYPES = {
@@ -47,8 +56,25 @@ module Augure
       "cve" => %w[string],
       # --- dynamic-analysis observed facts (profiler dynamic layer) ---
       "input_max_len" => %w[integer],
-      "input_badchar" => %w[integer]
+      "input_badchar" => %w[integer],
+      "observed_outcome" => %w[string string],
+      "libc_offset" => %w[string integer integer]
     }.freeze
+
+    # libc_offset provenance. The offsets come from a documented external
+    # libc database (a distro libc build, indexed by glibc minor), never
+    # from an evaluation target and never from the LLM suggest path. The
+    # symbol set is closed to generic libc API names; an offset beyond a
+    # libc image is garbage.
+    LIBC_OFFSET_SYMBOLS = %w[
+      system execve execv puts printf read write open openat mprotect mmap
+      malloc free calloc realloc setcontext gets fgets strcpy memcpy
+      binsh __libc_start_main
+    ].freeze
+    LIBC_OFFSET_MAX = 1 << 28
+    # Predicates a suggested (LLM) fact may never carry: the weaker
+    # provenance class cannot supply a database value.
+    DATABASE_ONLY = %w[libc_offset].freeze
 
     # Closed value domains: a typo'd atom ("ture", "maybe") would parse,
     # disable the closed-world default, and every rule of the predicate
@@ -66,7 +92,15 @@ module Augure
       "has_reg_control" => %w[true false], "has_pivot_gadget" => %w[true false],
       "has_syscall_gadget" => %w[true false],
       "return_addr_filtered" => %w[true false],
+      # The vuln taxonomy (docs/reference.md, "The vuln taxonomy"). Closed:
+      # a typo'd class would parse and silently match no rule. "sof",
+      # "fmtstr", "heap" and "uaf" predate the closed domain and stay.
+      "vuln" => %w[
+        sof fmtstr heap uaf heap_overflow double_free oob_read oob_write
+        off_by_one int_overflow type_confusion uninit
+      ],
       # --- dynamic-analysis observed facts (profiler dynamic layer) ---
+      "seccomp_call" => %w[prctl_set_seccomp seccomp_syscall prctl_other prctl_unresolved],
       "leak_region" => %w[stack libc heap pie unknown]
     }.freeze
 
@@ -81,6 +115,13 @@ module Augure
     # hostile hand-edited line can close a gate, never open one.
     SUGGESTED_MARKER_RE = %r{\s*//\s*suggested\z}
 
+    # The on-disk confidence marker: `fact(...). // confidence=0.7`. Metadata
+    # on a fact INSTANCE, never a predicate or an arity change. Absent means
+    # 1.0 and an unweighted fact serializes exactly as before. A confidence
+    # is a degree of belief, never a proof (docs/reference.md, "Weighted
+    # facts").
+    CONFIDENCE_MARKER_RE = /\s*\/\/\s*confidence=(\S+)\z/
+
     include Enumerable
 
     def self.parse(text)
@@ -94,18 +135,20 @@ module Augure
     def initialize
       @rels = {}
       @sources = {}
+      @confidences = {}
     end
 
     def parse(text)
       text.each_line.with_index(1) do |line, lineno|
         line = line.rstrip
+        line, confidence = split_confidence(line, lineno)
         # the P3 marker travels WITH the fact line: strip it and tag the
         # fact as the weaker provenance class before grammar validation
         suggested = !line.sub!(SUGGESTED_MARKER_RE, "").nil?
         line = line.rstrip
         next if line.empty? || line.start_with?("//")
 
-        consume(line, lineno, source: suggested ? :suggested : :measured)
+        consume(line, lineno, source: suggested ? :suggested : :measured, confidence: confidence)
       end
       self
     end
@@ -131,6 +174,8 @@ module Augure
       sources = merged.instance_variable_get(:@sources)
       other_r = other.instance_variable_get(:@rels)
       other_s = other.instance_variable_get(:@sources)
+      confidences = merged.instance_variable_get(:@confidences)
+      other_c = other.instance_variable_get(:@confidences)
       SCHEMA.each_key do |name|
         combined = Array(@rels[name]) + Array(other_r[name])
         next if combined.empty?
@@ -141,6 +186,10 @@ module Augure
           own = Array(@sources[key])
           ext = Array(other_s[key])
           sources[key] = (own + ext).uniq unless own.empty? && ext.empty?
+          # the same fact on both sides: the more confident reading stands
+          # (an unweighted side is 1.0, so it wins and the fact stays unweighted)
+          c = [@confidences.fetch(key, 1.0), other_c.fetch(key, 1.0)].max
+          confidences[key] = c if c < 1.0
         end
       end
       merged
@@ -165,6 +214,7 @@ module Augure
         line = line.rstrip
         next if line.empty? || line.start_with?("//")
 
+        line, confidence = split_confidence(line, lineno)
         name, args = parse_line(line, lineno)
         if @rels[name]&.include?(args)
           # duplicate line: record the provenance (both classes agree)
@@ -177,7 +227,7 @@ module Augure
           dropped += 1
         else
           begin
-            add(name, *args, source: :suggested)
+            add(name, *args, source: :suggested, confidence: confidence)
           rescue UnknownPredicate, MalformedFact => e
             raise e.class, "line #{lineno}: #{e.message}"
           end
@@ -200,7 +250,12 @@ module Augure
     # suggested facts. The class is recorded in a parallel registry and
     # reported by #source_of, so a decision can be audited against what
     # the binary actually showed versus what the model claimed.
-    def add(name, *args, source: :measured)
+    #
+    # confidence: optional degree of belief in [0.0, 1.0] attached to THIS
+    # fact instance (default 1.0 = today's behaviour, byte for byte). It is
+    # metadata, never a predicate: a low-confidence fact is still not proven.
+    def add(name, *args, source: :measured, confidence: 1.0)
+      confidence = check_confidence(name, confidence)
       raise UnknownPredicate, "unknown predicate #{name.inspect}" unless SCHEMA.key?(name)
 
       arity = SCHEMA[name]
@@ -211,6 +266,8 @@ module Augure
       if domain && args.size == 1 && args.first.is_a?(String) && !domain.include?(args.first)
         raise MalformedFact, "#{name}: value #{args.first.inspect} is outside the value domain #{domain.inspect}"
       end
+
+      check_libc_offset(args, source) if name == "libc_offset"
 
       # the atom grammar is the load-bearing wall: a symbol name from an
       # untrusted binary (win_symbol) or a version string from a hostile
@@ -230,6 +287,10 @@ module Augure
 
         raise MalformedFact, "#{name}: fact atoms may not be empty strings"
       end
+      key = [name, args]
+      # re-adding a fact keeps the more confident reading (1.0 if unweighted)
+      combined = @rels[name]&.include?(args) ? [confidence_of(name, *args), confidence].max : confidence
+      (combined < 1.0) ? @confidences[key] = combined : @confidences.delete(key)
       (@rels[name] ||= []) << args
       (@sources[[name, args]] ||= []) << source unless @sources[[name, args]]&.include?(source)
       self
@@ -247,19 +308,56 @@ module Augure
       @sources[[name, args]]&.include?(:measured)
     end
 
+    # The confidence of one fact instance: 1.0 unless a weight below 1.0 was
+    # attached. Never a proof - see CONFIDENCE_MARKER_RE.
+    def confidence_of(name, *args)
+      @confidences.fetch([name, args], 1.0)
+    end
+
+    # True when at least one fact carries a weight below 1.0.
+    def weighted?
+      !@confidences.empty?
+    end
+
     def to_s
       SCHEMA.filter_map do |name, _arity|
         @rels.fetch(name, []).map do |tuple|
           sources = @sources[[name, tuple]] || []
           line = emit_fact(name, tuple)
-          next line if sources.include?(:measured) || !sources.include?(:suggested)
-
-          line.sub(/\n\z/, " // suggested\n")
+          unless sources.include?(:measured) || !sources.include?(:suggested)
+            line = line.sub(/\n\z/, " // suggested\n")
+          end
+          weight = @confidences[[name, tuple]]
+          line = line.sub(/\n\z/, " // confidence=#{weight}\n") if weight
+          line
         end
       end.join
     end
 
     private
+
+    # Strips a trailing `// confidence=<float>` marker. Loud on a value
+    # outside [0, 1] or not a number: a hand-edited weight must not silently
+    # become 1.0 (nor exceed it).
+    def split_confidence(line, lineno)
+      match = line.match(CONFIDENCE_MARKER_RE)
+      return [line, 1.0] unless match
+
+      raw = match[1]
+      unless raw.match?(/\A(?:0|1)(?:\.\d+)?\z/) && raw.to_f <= 1.0
+        raise MalformedFact, "line #{lineno}: confidence #{raw.inspect} is not a number in [0.0, 1.0]"
+      end
+
+      [line.sub(CONFIDENCE_MARKER_RE, "").rstrip, raw.to_f]
+    end
+
+    def check_confidence(name, confidence)
+      unless confidence.is_a?(Numeric) && confidence.to_f.finite? && confidence.to_f.between?(0.0, 1.0)
+        raise MalformedFact, "#{name}: confidence #{confidence.inspect} is outside [0.0, 1.0]"
+      end
+
+      confidence.to_f
+    end
 
     # Pure parsing: validates the grammar, vocabulary and atoms of one
     # fact line and returns [name, args] without touching the store.
@@ -290,9 +388,21 @@ module Augure
       [name, args]
     end
 
-    def consume(line, lineno, source: :measured)
+    def check_libc_offset(args, source)
+      raise MalformedFact, "libc_offset: a suggested fact cannot carry a libc database value" if source == :suggested
+
+      symbol, minor, offset = args
+      unless LIBC_OFFSET_SYMBOLS.include?(symbol)
+        raise MalformedFact, "libc_offset: symbol #{symbol.inspect} is outside the generic libc vocabulary " \
+                             "#{LIBC_OFFSET_SYMBOLS.inspect}"
+      end
+      raise MalformedFact, "libc_offset: glibc minor must be >= 0" if minor.negative?
+      raise MalformedFact, "libc_offset: offset must be in 0...#{LIBC_OFFSET_MAX}" unless offset.between?(0, LIBC_OFFSET_MAX - 1)
+    end
+
+    def consume(line, lineno, source: :measured, confidence: 1.0)
       name, args = parse_line(line, lineno)
-      add(name, *args, source: source)
+      add(name, *args, source: source, confidence: confidence)
     end
 
     def parse_args(raw, name, lineno)

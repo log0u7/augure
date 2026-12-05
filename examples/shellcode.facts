@@ -1,0 +1,5 @@
+// shellcode: a stack overflow, NX off, no canary: the stack itself runs code
+nx("false").
+pie("false").
+canary("false").
+vuln_hint("unsafe_func:gets").

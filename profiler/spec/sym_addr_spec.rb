@@ -7,7 +7,7 @@ require_relative "support/binary_builder"
 # local functions, data strings and gadgets as static symbols, so the
 # symbol table IS the address source. sym_addr is
 # that fact: a DEFINED symbol's absolute address in a non-PIE module.
-RSpec.describe AugureProfiler::Profiler, "sym_addr facts" do
+RSpec.describe AugureProfiler::Profiler, "sym_addr facts", :slow do
   it "emits the defined function and data symbols of a non-PIE binary" do
     bin = ProfilerBinaryBuilder.local_symbols
     facts = described_class.new(bin).facts.to_s

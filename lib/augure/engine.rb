@@ -5,7 +5,7 @@ module Augure
   # keeps, per derived head, the rule id and the evidence tuples that fired
   # it. Naive fixpoint: the rule set is tiny, clarity beats semi-naive here.
   class Engine
-    Result = Struct.new(:derived_rels, :provenance_by_head) do
+    Result = Struct.new(:derived_rels, :provenance_by_head, :confidence_by_head) do
       def derived(rel)
         derived_rels.fetch(rel, [])
       end
@@ -14,6 +14,15 @@ module Augure
         provenance_by_head.filter_map do |head, provs|
           head[1] if head[0] == Rules::APPLICABLE && !provs.empty?
         end
+      end
+
+      # Confidence of a technique's applicability in [0, 1]: the maximum over
+      # its derivations of the product of the evidence facts' confidences
+      # (ProbLog-style, independence assumed along one derivation, the best
+      # derivation stands). 1.0 for an unweighted fact base. A confidence,
+      # never a proof.
+      def confidence(technique)
+        (confidence_by_head || {}).fetch([Rules::APPLICABLE, technique], 1.0)
       end
 
       def provenance(technique)
@@ -144,7 +153,31 @@ module Augure
           entries << {rule: rule.id, origin: rule.origin, evidence: evidence, evidence_sources: evidence_sources}
         end
       end
-      Result.new(derived, provs)
+      Result.new(derived, provs, confidences_for(rels))
+    end
+
+    # Weighted propagation. Skipped entirely for an unweighted fact base, so
+    # the default path allocates and computes nothing new (weight 1.0 is the
+    # multiplicative identity either way).
+    def confidences_for(rels)
+      return {} unless @facts.weighted?
+
+      rels.each_with_object({}) do |((r, t), firings), memo|
+        memo[[r, t[0]]] = head_confidence(rels, [r, t], []) unless firings.empty?
+      end
+    end
+
+    def head_confidence(rels, key, stack)
+      firings = rels[key] || []
+      return @facts.confidence_of(key[0], *key[1]) if firings.empty? # an input fact
+      return 0.0 if stack.include?(key) # cyclic support adds nothing
+
+      stack += [key]
+      firings.map do |(combo, _rule)|
+        combo.reject(&:empty?).reduce(1.0) do |acc, item|
+          acc * head_confidence(rels, [item[0], item[1..]], stack)
+        end
+      end.max.clamp(0.0, 1.0)
     end
   end
 end

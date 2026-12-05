@@ -34,6 +34,19 @@ module AugureProfiler
       end
     end
 
+    # name => PLT stub address of every import (x86-64 only: the System V
+    # argument registers are what the callers read). {} when the binary
+    # has no PLT or cannot be decoded.
+    def import_stubs(path)
+      elf = Metasm::ELF.decode_file(path)
+      return {} unless elf.header.e_class.to_s == "64"
+
+      @path = path
+      plt_stubs(elf, :x64)
+    rescue Metasm::ParseError, Metasm::InvalidExeFormat
+      {}
+    end
+
     # Returns {offset:, sink:, function:} or nil when no unsafe call site
     # carries a readable rbp-frame buffer.
     def offset(path, calls: UNSAFE_CALLS + BOUNDED_CALLS)

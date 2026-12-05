@@ -1,0 +1,6 @@
+// orw (pack): seccomp is read and NX is off; execve is dead, open/read/write is not
+nx("false").
+pie("false").
+canary("false").
+seccomp_call("prctl_set_seccomp").
+vuln_hint("unsafe_func:gets").
