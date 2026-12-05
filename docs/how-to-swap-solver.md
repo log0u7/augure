@@ -18,13 +18,38 @@ require "augure"
 smt = Augure::Verifier.payload_fits_smtlib(256, 40)
 puts smt
 # (set-logic QF_LIA)
-# (declare-const buffer_size Int)
-# (assert (= buffer_size 256))
-# (assert (>= buffer_size 40))
+# (declare-const length Int)
+# (declare-const buffer Int)
+# (assert (= buffer 256))
+# (assert (= length 40))
+# (assert (<= length buffer))
 # (check-sat)
 
 status = Augure::SmtProcess.solve(smt, solver: "z3")
 # => :sat
+```
+
+`SmtProcess` drives z3 through `-in` and cvc5 through `--lang=smt2 -`
+so they read the query from stdin; any other binary is run as-is (it
+should read SMT-LIB v2 from stdin). `SmtProcess.find_solver` returns the
+first of z3 / bitwuzla / cvc5 on `PATH`, or `nil`.
+
+For byte and address questions, reach for the **constraint language**
+(`Augure::Constraints`, docs/reference.md) rather than a hand-written
+query: it emits QF_BV for `nul_free`, `badchars`, `alignment`,
+`width_fit` and `offset_arith`, and returns an honest status
+(`proven` / `refuted` / `unknown` / `arithmetic-only`):
+
+```ruby
+Augure::Constraints.check({kind: "nul_free", word: 0x4011ab}, solver: "z3")
+# => { kind: "nul_free", status: :refuted, feasible: false }  (0x40_11_ab has a 0x00 high byte)
+```
+
+To run the whole decision through a solver, pass `solver:` to the
+pipeline (or `--solver z3` / `--solver auto` on the CLI):
+
+```ruby
+Augure::Pipeline.analyze(facts: File.read("target.facts"), solver: "z3")
 ```
 
 The contract is text-in, status-atom-out:

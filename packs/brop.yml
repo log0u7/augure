@@ -28,7 +28,31 @@ mcts:
   terminal: false
   success: 0.30
 
+build:
+  technique: brop
+  # the blind ROP: no binary, only a remote target that faults. The
+  # measured offset comes from the offset walk (the crash probe);
+  # the leak stage rides puts with a controlled rdi,
+  # the strike derives its targets from the leak at runtime.
+  # declared payload property: every variant chains several 64-bit addresses - embedded NUL bytes.
+  # A NUL-terminated sink (strcpy family) truncates such a payload:
+  # the decision marks the technique unbuildable under nul_free.
+  properties: [embedded_nul]
+  variants:
+    - name: leak_stage
+      layout:
+        - [padding, measured_offset]
+        - [chain, "gadget:pop_rdi_ret", "got_addr:puts", "plt_addr:puts"]
+    - name: strike
+      layout:
+        - [padding, measured_offset]
+        - [chain, "gadget:pop_rdi_ret", "leak:binsh", "leak:system"]
+
 priors: [6, 14]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: blind ROP is the remote-only fallback, slow and probe-heavy.
 
 
 # The defender side (the corpus read backwards): what this technique

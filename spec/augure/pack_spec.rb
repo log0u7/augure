@@ -75,7 +75,7 @@ RSpec.describe Augure::Pack do
         "technique" => "ret2csu_v2",
         "variants" => [
           {"name" => "plt_csu", "layout" => [["padding"], %w[qword win]]},
-          {"name" => "static_stages", "layout" => [["padding"], ["chain", "sym:vault_arm"]]}
+          {"name" => "static_stages", "layout" => [["padding"], ["chain", "sym:stage_one"]]}
         ]
       })
       pack = described_class.load_hash(with_variants)
@@ -114,6 +114,18 @@ RSpec.describe Augure::Pack do
               "variants" => [{"name" => "plt_csu", "layout" => [["padding"]]}]}
       expect { described_class.load_hash(pack_yaml("build" => both)) }
         .to raise_error(Augure::PackError, /layout.*variants|variants.*layout/)
+    end
+
+    it "validates priors_provenance: kind vocabulary, source or rationale (check 11)" do
+      ok = pack_yaml("priors_provenance" => {"kind" => "authored", "rationale" => "hand-set"})
+      expect(described_class.load_hash(ok).priors_provenance["kind"]).to eq("authored")
+      corpus = pack_yaml("priors_provenance" => {"kind" => "corpus", "source" => "https://example.org/suite"})
+      expect { described_class.load_hash(corpus) }.not_to raise_error
+
+      [{"kind" => "trail"}, {"kind" => "authored"}, {"kind" => "corpus", "rationale" => "x"}].each do |bad|
+        expect { described_class.load_hash(pack_yaml("priors_provenance" => bad)) }
+          .to raise_error(Augure::PackError, /priors_provenance/)
+      end
     end
 
     it "exposes an optional mitre: field (the ATT&CK mapping)" do
@@ -182,7 +194,7 @@ RSpec.describe Augure::Pack do
 
     it "rejects not_fact on derived relations (stratification)" do
       bad = pack_yaml
-      bad["rules"][0]["conditions"][0] = %w[not_fact has_reg_control true]
+      bad["rules"][0]["conditions"][0] = %w[not_fact has_write_primitive true]
       expect { described_class.load_hash(bad) }
         .to raise_error(Augure::PackError, /stratification/)
     end

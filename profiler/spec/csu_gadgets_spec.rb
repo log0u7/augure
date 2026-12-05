@@ -56,7 +56,7 @@ RSpec.describe AugureProfiler::Profiler do
     end
   end
 
-  describe "#facts, a binary carrying the callme eval twin's pop3 gadget" do
+  describe "#facts, a binary carrying the pop rdi; pop rsi; pop rdx gadget" do
     it "emits pop_rdi_rsi_rdx_ret and keeps the overlapping pop_rdx_ret" do
       bin = ProfilerBinaryBuilder.pop_rdi_rsi_rdx
       facts = described_class.new(bin).facts.to_s

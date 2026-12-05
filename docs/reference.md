@@ -54,6 +54,7 @@ vuln_hint("unsafe_func:gets").
 | `leaked_address` | 2 | string, integer | an address the service's own banner leaked (name + value, emitted by lictor's harvest) |
 | `plt_addr` | 2 | string, integer | a JMP_SLOT import's PLT stub address (name + value, emitted by the profiler from the section layout) |
 | `got_addr` | 2 | string, integer | a JMP_SLOT import's GOT entry address (the relocation offset) |
+| `sym_addr` | 2 | string, integer | a DEFINED symbol's absolute address (non-PIE dynamic module only) |
 | `vuln_function` | 1 | string | the vulnerable function the static frame read named |
 | `sink` | 1 | string | the unsafe sink (strcpy, gets, ...) the static read identified |
 | `pie` | 1 | string | position-independent executable |
@@ -125,12 +126,13 @@ Derived relations: `vuln` (from hints), `has_reg_control`,
 `has_pivot_gadget`, `enough_gadgets`, `sigreturn_frame` and
 `has_syscall_gadget` also derive from a `sigreturn` gadget (the pivot
 carries the syscall), `has_chain_target` (the rop terminus: syscall
-gadget, write primitive, win function or PLT destination).
+gadget, write primitive, win function or PLT destination), `seccomp` (also derived from a `prctl` import -
+a static over-approximation, see `fam_seccomp_filter`).
 
 ## CLI
 
 ```
-augure analyze <facts-file | -> [--json] [--seed N] [--packs DIR]
+augure analyze <facts-file | -> [--json] [--seed N] [--packs DIR] [--buildable a,b]
 augure coverage [--flip NAME:VALUE ...] [--facts FILE] [--json]
 augure rules [--mitre] [--packs DIR] [--json]
 augure explain <technique>
@@ -142,6 +144,7 @@ augure doctor
 | `--json`, `-j` | machine-readable decision (analyze) / the coverage scorecard (coverage) / the Navigator layer (rules --mitre) |
 | `--seed N`, `-s N` | deterministic bandit/MCTS draws |
 | `--packs DIR` | merge technique packs (analyze, explain, rules --mitre's source) |
+| `--buildable a,b` | analyze: the techniques the consumer can build (its built-in layouts); turns on the buildable-first ranking |
 | `--flip NAME:VALUE` | coverage: a hardening override (`nx:true`, `canary:true`, `relro:full`; `NAME:nil` removes) |
 | `--facts FILE` | coverage: one entry instead of the whole corpus |
 | (stdin) | `-` reads facts from stdin |
@@ -213,24 +216,109 @@ stderr names the line). `coverage` always exits 0 (an analysis, not a gate).
 - The gem SHIPS all 20 packs (`packs/` in the gem); `packs/ret2csu_v2.yml`
   is the canonical authoring example.
 
+### Constraint language
+
+*The Augure<->Lictor contract.* A small, serializable vocabulary of
+numerical and byte preconditions a pack or a decision can declare and
+that compiles to SMT-LIB. Augure emits and checks these; lictor's
+`augure/decision@2` reuses the EXACT same shape, so a precondition
+travels from the decision layer to the builder without translation. The
+authoritative spec (for the lictor side) is `CONTRACT-constraints.md` at
+the repo-set root; this section is its reference copy.
+
+A constraint is a plain object keyed by `kind`. Byte/address kinds use
+**QF_BV** (64-bit bitvectors, because a byte or a 64-bit address is not
+an `Int`); the pure size kind stays **QF_LIA**. Every kind states the
+precondition as the formula that *holds*, so the query is satisfiable
+iff the precondition can hold.
+
+| kind | JSON shape | QF | holds iff |
+|---|---|---|---|
+| `nul_free` | `{kind, slot?, word: int\|null, width: 1..8 = 8}` | BV | no `0x00` byte in the low `width` bytes of `word` |
+| `badchars` | `{kind, slot?, bytes: [int], word: int\|null, width: 1..8 = 8}` | BV | none of `bytes` appears in the low `width` bytes of `word` |
+| `alignment` | `{kind, addr: int\|null, modulus: int}` | BV | `addr % modulus == 0` |
+| `width_fit` | `{kind, value: int\|null, bytes: 1..8}` | BV | `value` fits in `bytes` bytes (a partial overwrite) |
+| `offset_arith` | `{kind, target: int, k: int = 0, base_align: int\|null}` | BV | `target == base + k` for a symbolic leaked `base` (optionally `base % base_align == 0`) |
+| `length_fit` | `{kind, length: int\|null, buffer: int}` | LIA | `length <= buffer` |
+
+A `null` value is **symbolic** (unknown, e.g. a leaked base, an
+unprofiled slot); a concrete value pins the word, so a solver verdict on
+it is decisive. The registry returns `{kind, status, feasible}`:
+
+| `status` | `feasible` | meaning |
+|---|---|---|
+| `proven` | `true` | a solver returned `sat` (the precondition holds) |
+| `refuted` | `false` | a solver returned `unsat` (it cannot hold) |
+| `unknown` | `nil` | solver timed out / answered garbage, OR no solver and the value is symbolic |
+| `arithmetic-only` | `true`/`false` | no solver; the Ruby fast path decided it |
+
+**Nothing is `proven` without a solver verdict** (ADR 0004). The
+arithmetic path can agree with a solver, but it is reported
+`arithmetic-only`, never `proven`; `unknown` is never a silent pass.
+
+- `Augure::Constraints.normalize(hash) -> frozen string-keyed Hash` (raises on an unknown kind or missing field)
+- `Augure::Constraints.to_smt(c) -> String` (SMT-LIB v2 text)
+- `Augure::Constraints.arithmetic(c) -> true | false | nil` (fast path; nil = symbolic)
+- `Augure::Constraints.check(c, solver: nil, timeout: 10) -> {kind:, status:, feasible:}`
+
 ### `Augure::Verifier`
 
 - `.payload_fits(buffer_size:, payload_min:) -> :sat | :unsat`
 - `.bad_bytes?(payload:, bad_bytes:) -> bool`
 - `.rop_chain_feasible?(...) -> bool`
-- `.payload_fits_smtlib(buffer_size, payload_min) -> String`
+- arithmetic fast path per kind: `.nul_free?`, `.badchars_ok?`, `.aligned?`, `.width_fits?`, `.offset_feasible?`, `.length_fits?` (`nil` when a value is symbolic)
+- SMT-LIB emitters: `.nul_free_smtlib`, `.badchars_smtlib`, `.alignment_smtlib`, `.width_fit_smtlib`, `.offset_arith_smtlib`, `.length_fit_smtlib`
+- `.payload_fits_smtlib(buffer_size, payload_min) -> String` (back-compat alias for `length_fit_smtlib`)
 
 ### `Augure::SmtProcess`
 
-- `.solve(smt_text, solver:, timeout: 10) -> :sat | :unsat | :unknown`
+- `.solve(smt_text, solver:, timeout: 10) -> :sat | :unsat | :unknown` (drives z3 via `-in`, cvc5 via `--lang=smt2 -`; others read stdin)
+- `.available?(solver) -> bool` - is `solver` a runnable binary (path or on `PATH`)?
+- `.find_solver(candidates = %w[z3 bitwuzla cvc5]) -> String | nil`
 
 ### `Augure::Pipeline`
 
 - `.analyze(facts:, seed: nil, priors: nil, buffer_size: 256,
-  packs: nil, plan: true) -> {applicable:, verified:, ranking:, selected:,
-  plan:, explain:}` - `packs:` merges technique packs (rules, priors,
-  MCTS transitions); `plan: false` skips the MCTS search (the corpus
-  guard uses it).
+  packs: nil, plan: true, buildable: nil, solver: nil) -> {applicable:,
+  verified:, ranking:, selected:, plan:, explain:}` (+ `build_constraints:`
+  when the facts impose one, + `buildability:` and `class_ranking:` - the
+  pure prior-mean order - when `buildable:` is given) -
+  `packs:` merges technique packs (rules, priors, MCTS transitions);
+  `plan: false` skips the MCTS search (the corpus guard uses it);
+  `buildable:` lists the techniques the consumer can assemble;
+  `solver:` is a solver binary/path (or `:auto` to discover one) that
+  turns the numerical checks into real SMT proofs - without it the
+  checks stay on the arithmetic path and report `arithmetic-only`.
+  `verified[tech]` is `{status:, checks:}` where each check is
+  `{kind:, status:, feasible:}` (the registry above); `status` stays
+  `:sat`/`:unsat` (the candidate gate), `:unsat` when a check refutes.
+
+### Ranking policy
+
+The ranking is deterministic; `selected` is the seeded Thompson draw
+on top of it.
+
+1. **Buildable first** (only when the consumer passes `buildable:`):
+   a technique is buildable when the consumer lists it or a loaded
+   pack ships a `build:` section, AND none of the pack's declared
+   `build.properties` violates a `build_constraints` entry. Every
+   buildable technique ranks above every non-buildable one, and the
+   draw selects among buildable candidates when one exists. A
+   technique without a layout stays applicable (auditable) but can
+   never be a dead attempt 0. Without `buildable:` this step is off
+   and the ranking is the pure prior-mean contract the corpus freezes.
+2. **Prior mean**, descending.
+3. **Fewer unresolved refs**: among a tie, the technique whose best
+   layout leaves fewer fact refs (`gadget:`, `plt_addr:`, `got_addr:`,
+   `sym:`, `win`) unsupplied by the facts goes first. Runtime refs
+   (`leak:`, `const:`) never count.
+4. **Name**, ascending (stable and reproducible).
+
+Build constraints come from the facts, never from a technique name:
+a `sink` in the NUL-terminated family (`strcpy`, `strcat`, `stpcpy`,
+`sprintf`) yields `nul_free`; a pack whose layout carries embedded
+NUL bytes declares `build.properties: [embedded_nul]` and is marked
+unbuildable under that constraint (with the reason in `buildability`).
 
 ### Machine payload contract
 
@@ -260,7 +348,9 @@ entries, MCTS transition and Beta priors, the author and source as
 provenance, and (optionally) `build:` (the assembly order),
 `detection:` (the defender side) and `mitre:` (the ATT&CK mapping).
 Pack priors fill the gaps of the prior table; a consumer-provided or
-outcome-adapted entry always wins.
+outcome-adapted entry always wins. Every shipped pack declares where
+its prior comes from (`priors_provenance: {kind: corpus | simulation |
+authored, source | rationale}`).
 
 ### `Augure::KnowledgeBase`
 

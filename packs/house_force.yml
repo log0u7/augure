@@ -27,6 +27,10 @@ mcts:
   success: 0.35
 
 priors: [8, 12]
+priors_provenance:
+  kind: authored
+  rationale: >
+    mid-low authored prior: top-chunk size overwrite, glibc < 2.29 only.
 
 
 # The defender side (the corpus read backwards): what this technique

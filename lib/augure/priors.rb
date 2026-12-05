@@ -29,4 +29,29 @@ module Augure
     "stack_pivot" => [13, 7],   # required under stack-space constraints
     "got_overwrite" => [13, 7]  # partial RELRO makes GOT redirection cheap
   }.freeze
+
+  # Where every built-in prior comes from (held-out policy: no entry is
+  # fitted on evaluation-target runs; spec/contamination_guard_spec.rb
+  # fails on an entry without provenance). Same vocabulary as a pack's
+  # priors_provenance: corpus/simulation need a source, authored needs
+  # a rationale.
+  AG_PROVENANCE = {
+    "kind" => "simulation",
+    "source" => "strategy-sim Python prototype: genetic algorithm over 200 synthetic " \
+                "targets, seed 42 (ctf_corpus.json meta.captured_from)"
+  }.freeze
+
+  EXTENDED_PROVENANCE = {
+    "kind" => "authored",
+    "rationale" => "techniques the AG simulation never scored, authored from the public " \
+                   "write-ups of ROP Emporium, Protostar and exploit.education Phoenix; " \
+                   "declared constants, not measurements"
+  }.freeze
+
+  def self.prior_provenance(technique)
+    return AG_PROVENANCE if AG_PRIORS.key?(technique)
+    return EXTENDED_PROVENANCE if EXTENDED_PRIORS.key?(technique)
+
+    nil
+  end
 end

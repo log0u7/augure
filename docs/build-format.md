@@ -50,8 +50,7 @@ A build layout is an ordered list of slots (data, in
 The `chain` refs resolve against the facts, loud `BuildError` on any
 missing piece: `gadget:TYPE`, `plt_addr:NAME`, `got_addr:NAME` (the
 profiler's address facts), `sym:NAME` (a `sym_addr(name)` fact - the
-DEFINED symbol of a non-PIE module, the announced-nothing twin's stage
-function or argument string), `win`, `leak:NAME` (a
+DEFINED symbol of a non-PIE module: a local function or data string), `win`, `leak:NAME` (a
 `leaked_address(name)` fact - the harvest, the run's leak capture),
 `const:N` (a literal - a syscall number, an offset). The built-in
 layouts cover `ret2plt` (the puts@got leak chain) and `ret2libc`
@@ -67,6 +66,13 @@ the facts satisfy wins. The trail records which one built
 (`variant:`). A binary shape the facts do not support is skipped with
 its own reason; when none matches, the error names every variant and
 why it failed. `layout` and `variants` are exclusive.
+
+A `build:` section may declare payload `properties` (vocabulary:
+`embedded_nul`). The decision derives `build_constraints` from the
+facts (a strcpy-family `sink` yields `nul_free`) and marks a technique
+whose declared property violates a constraint as unbuildable - the
+rule still fires, the decision says why it cannot be built. This
+replaces technique-specific `not_fact sink ...` exclusions.
 
 Under `seccomp("true")` the `sh` stub is a booby trap (execve dies):
 the builder switches the stub to the orw chain (open/read/write,

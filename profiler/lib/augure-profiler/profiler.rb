@@ -24,7 +24,7 @@ module AugureProfiler
       ["pop_rdi_ret", "5f c3"],             # pop rdi ; ret
       ["pop_rsi_ret", "5e c3"],             # pop rsi ; ret
       ["pop_rsi_r15_ret", "5e 41 5f c3"],   # pop rsi ; pop r15 ; ret (the callme flavor)
-      ["pop_rdi_rsi_rdx_ret", "5f 5e 5a c3"], # pop rdi ; pop rsi ; pop rdx ; ret (the eval twin's pop3)
+      ["pop_rdi_rsi_rdx_ret", "5f 5e 5a c3"], # pop rdi ; pop rsi ; pop rdx ; ret (the three-register popper)
       ["pop_rdx_ret", "5a c3"],             # pop rdx ; ret
       ["pop_rax_ret", "58 c3"],             # pop rax ; ret
       ["sigreturn", "48 c7 c0 0f 00 00 00 0f 05"], # mov rax, 15 ; syscall (the sigreturn pivot)
@@ -47,10 +47,35 @@ module AugureProfiler
     def facts
       facts = Augure::Facts.new
       emit_checksec(facts)
+      @static = StaticOffset.offset(@path)
       emit_symbols(facts)
       emit_gadgets(facts)
       emit_vuln_facts(facts)
       facts
+    end
+
+    # The provenance-aware entry point. The static facts (metasm) are
+    # tagged :static on a Provenance::Trail; with dynamic: true the
+    # debugger enriches the trail with :observed facts - leak regions,
+    # input-channel constraints, and a fuzzer-found crash qualified into
+    # vuln("sof") (which corroborates the static read into :verified).
+    # #facts stays the plain static store for the existing callers; this
+    # is the path that carries provenance.
+    #
+    # @return [Provenance::Trail] #facts is the engine-ready store,
+    #   #to_s carries the auditable provenance trail.
+    def profile(dynamic: false, crash_input: nil, fuzz: false)
+      trail = Provenance::Trail.from_static(facts)
+      return trail unless dynamic
+
+      ObservedFacts.observe_leaks(trail, @path)
+      ObservedFacts.observe_channel(trail, @path)
+      if crash_input
+        ObservedFacts.qualify_crash(trail, @path, crash_input)
+      elsif fuzz
+        ObservedFacts.discover_and_qualify(trail, @path)
+      end
+      trail
     end
 
     # The vuln facts the binary itself carries, so the operator's
@@ -61,7 +86,7 @@ module AugureProfiler
     # is not a bounded immediate. The fmtstr class: the printf-family
     # format argument living on the stack.
     def emit_vuln_facts(facts)
-      static = StaticOffset.offset(@path)
+      static = @static
       if static
         facts.add("vuln", "sof")
         facts.add("vuln_function", static[:function]) if static[:function] && !static[:function].empty?
@@ -112,6 +137,18 @@ module AugureProfiler
       facts.add("nx", exec_stack? ? "false" : "true")
       facts.add("pie", (@elf.header.type.to_s == ET_DYN) ? "true" : "false")
       facts.add("relro", relro_state)
+      # The GOT overwrite opportunity: live PLT entries to redirect and
+      # a GOT full RELRO has not sealed. The got_overwrite family and
+      # the got_partial_overwrite pack gate on this fact - the profiler
+      # derives it from the checksec, like fmtstr_read from the frame.
+      facts.add("got_overwrite_target", (relro_state == "full" || !dynamic_linked?) ? "false" : "true")
+      # dynamic linking = libc in the address space (one_gadget,
+      # setcontext_srop want it stated, not inferred)
+      facts.add("libc_present", "true") if dynamic_linked?
+    end
+
+    def dynamic_linked?
+      @elf.symbols.any? { |s| plt_symbol?(s) }
     end
 
     def exec_stack?
@@ -166,10 +203,43 @@ module AugureProfiler
         facts.add("win_symbol", sym.name, sym.value.to_i)
       end
       if names.include?("__stack_chk_fail")
-        facts.add("canary", "true")
+        # The static-pie trap: the embedded libc carries __stack_chk_fail
+        # as a DEFINED symbol even when the stack protector is off - the
+        # name check lies. The import is decisive; a defined symbol only
+        # counts when the vuln function's own code reads the TLS canary
+        # (fs:0x28 on x64, gs:0x14 on x86).
+        imported = @elf.symbols.any? { |s| s.name == "__stack_chk_fail" && s.shndx.to_s == "UNDEF" }
+        facts.add("canary", (imported || vuln_checks_canary?) ? "true" : "false")
       else
         facts.add("canary", "false")
       end
+    end
+
+    # The canary read in the vuln function's prologue: the TLS segment
+    # read with the canary offset. Nothing in the function's code =
+    # no canary, whatever the symbol table carries.
+    CANARY_PATTERNS = [
+      [0x64, 0x48, 0x8b, 0x04, 0x25, 0x28, 0x00, 0x00, 0x00], # mov %fs:0x28,%rax
+      [0x65, 0xa1, 0x14, 0x00, 0x00, 0x00],                   # mov %gs:0x14,%eax
+      [0x65, 0x8b, 0x05, 0x14, 0x00, 0x00, 0x00]              # mov %gs:0x14,%eax (alt)
+    ].freeze
+
+    def vuln_checks_canary?
+      fn = @static && @static[:function]
+      return true unless fn # no function knowledge: keep the name heuristic (conservative)
+
+      sym = @elf.symbols.find { |s| s.name == fn && s.value.to_i > 0 }
+      return true unless sym # unresolvable: conservative
+
+      text = @elf.sections.find { |s| s.name.to_s == ".text" }
+      return true unless text && sym.value.to_i >= text.addr.to_i
+
+      data = StaticOffset.section_data(@path, text)
+      start = sym.value.to_i - text.addr.to_i
+      nxt = @elf.symbols.map(&:value).map(&:to_i).select { |v| v > sym.value.to_i }.min
+      stop = nxt ? (nxt - text.addr.to_i) : data.bytesize
+      slice = data.bytes[start...stop].pack("C*")
+      CANARY_PATTERNS.any? { |p| slice.index(p.pack("C*")) }
     end
 
     # The addresses a ROP chain resolves against: the JMP_SLOT
@@ -193,19 +263,25 @@ module AugureProfiler
       end
     end
 
-    # The "announces NOTHING" twins (MR6 eval targets) print no banner:
-    # their stage functions, argument strings and gadgets are DEFINED
-    # symbols, and in a non-PIE module the symbol value IS the runtime
-    # address. This fact is the build layer's `sym:NAME` source.
+    # A binary that announces nothing (no banner, no leaked address)
+    # still carries its functions, data strings and hand-written gadgets
+    # as DEFINED symbols, and in a non-PIE module the symbol value IS the
+    # runtime address. This fact is the build layer's `sym:NAME` source.
     #
     # Two gates keep the fact base honest: an ET_DYN value is module-
     # relative (not an address the runtime maps at that value, same
     # reason as win_symbol), and a statically linked module's table
     # carries the whole libc (hundreds of symbols) where no layout
-    # targets a name - the dynamic twins are the shape this serves.
+    # targets a name - dynamic non-PIE modules are the shape this serves.
     def emit_sym_addresses(facts)
-      return unless @elf.header.type.to_s == "EXEC"
-      return unless @elf.segments.any? { |s| s.type.to_s == "INTERP" }
+      # EXEC+INTERP: the addresses are absolute (no PIE). A static DYN
+      # module (static-pie: no INTERP, the libc embedded) carries
+      # module-relative addresses - the low bits are load-base stable,
+      # which is exactly what the partial-overwrite word slot consumes.
+      exec_interp = @elf.header.type.to_s == "EXEC"
+      static_pie = @elf.header.type.to_s == "DYN" &&
+        !@elf.segments.any? { |s| s.type.to_s == "INTERP" }
+      return unless exec_interp || static_pie
 
       @elf.symbols.each do |sym|
         name = sym.name.to_s
@@ -239,6 +315,22 @@ module AugureProfiler
         end
       end
       emit_csu_gadgets(facts)
+      emit_gadget_family_facts(facts)
+    end
+
+    # The gadget-family facts, derived from the gadgets the scan just
+    # collected: the packs' rules name the capability, not the gadget
+    # (jop wants has_pivot_gadget/has_reg_control, setcontext_srop wants
+    # has_syscall_gadget + sigreturn_frame). libc_present rides the
+    # checksec pass: a dynamically linked binary carries libc imports.
+    REG_CONTROL_GADGETS = %w[pop_rdi_ret pop_rsi_ret pop_rsi_r15_ret
+      pop_rdi_rsi_rdx_ret pop_rdx_ret pop_rax_ret].freeze
+    def emit_gadget_family_facts(facts)
+      types = facts.to_s.scan(/gadget\("([a-z_0-9]+)"/).flatten
+      facts.add("has_syscall_gadget", "true") if types.include?("syscall_ret")
+      facts.add("has_pivot_gadget", "true") if types.include?("xchg_rsp_rax")
+      facts.add("has_reg_control", "true") if types.any? { |t| REG_CONTROL_GADGETS.include?(t) }
+      facts.add("sigreturn_frame", "true") if types.include?("sigreturn")
     end
 
     def executable_sections

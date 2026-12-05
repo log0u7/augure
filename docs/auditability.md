@@ -42,6 +42,17 @@ Every decision Augure produces is a set of readable proofs, not a score:
 When sibling rules share a head (the documented way to express OR),
 EVERY firing appears - each attributed to its own rule id and origin.
 
+The `verified` block is the same discipline applied to the numerical
+side. Each precondition (the shared constraint language: `nul_free`,
+`badchars`, `alignment`, `width_fit`, `offset_arith`, `length_fit`)
+carries not just a yes/no but *how it was answered*: `proven` or
+`refuted` means a real SMT solver returned `sat`/`unsat` on the emitted
+QF_BV / QF_LIA query; `arithmetic-only` means the solver-free fast path
+decided it; `unknown` means nobody could (a symbolic value, a timeout).
+**Nothing reads `proven` without a solver certificate behind it** (ADR
+0004). An auditor can re-emit the exact SMT-LIB text and re-run z3 on
+it - the proof is a reproducible artifact, not a claim.
+
 Three properties fall out of that shape:
 
 1. **Traceability.** Every technique claim points to a rule ID and the exact

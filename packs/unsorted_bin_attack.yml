@@ -28,6 +28,10 @@ mcts:
   success: 0.35
 
 priors: [7, 13]
+priors_provenance:
+  kind: authored
+  rationale: >
+    mid-low authored prior: an arbitrary-write enabler, glibc < 2.29 only.
 
 
 # The defender side (the corpus read backwards): what this technique

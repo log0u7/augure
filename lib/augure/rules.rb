@@ -82,21 +82,23 @@ module Augure
         end
         # The sigreturn pivot (mov rax, 15; syscall) is both the frame
         # mechanism and a syscall instruction: one gadget, two families
-        # (the mr5 srop-001 shape - the profiler's sigreturn hunt).
+        # (the profiler's sigreturn hunt).
         b.rule :fam_sigreturn_frame, %w[sigreturn_frame true],
           source: "sigreturn gadget present: the forged rt_sigreturn " \
-                  "frame is craftable (mr5 srop-001 ORACLE)" do |c|
+                  "frame is craftable" do |c|
           c.match "gadget", 0, "sigreturn"
         end
         b.rule :fam_syscall_from_sigreturn, %w[has_syscall_gadget true],
           source: "the sigreturn pivot carries the syscall instruction" do |c|
           c.match "gadget", 0, "sigreturn"
         end
-        # The seccomp filter's control call: prctl is its entry point
-        # (SECCOMP_MODE_FILTER). The import is the strongest static
-        # signal the profiler can give - it is the filter, not a
-        # personality quirk. The orw pack owns the seccomp case; the
-        # execve techniques stand down on it.
+        # The seccomp filter's control call: prctl(PR_SET_SECCOMP) /
+        # prctl(PR_SET_NO_NEW_PRIVS) is how a binary without libseccomp
+        # installs a filter. The import is a static over-approximation
+        # (prctl has other uses: PR_SET_NAME, PR_SET_DUMPABLE...): a
+        # false positive routes the orw pack and stands the execve
+        # techniques down. Documented as a known weakness; a filter
+        # read off the BPF program would be the stronger signal.
         b.rule :fam_seccomp_filter, %w[seccomp true],
           source: "prctl import: the filter control call is in the binary" do |c|
           c.match "plt", 0, "prctl"
@@ -150,10 +152,10 @@ module Augure
         end
         # Sibling provenance: with the canary on, the straight smash dies
         # on the cookie - the flow leaks the canary first and restores it
-        # in the strike round (mr5 ret2func-002 ORACLE).
+        # in the strike round.
         b.rule :app_ret2func_canary, ["applicable", "ret2func"],
           source: "canary on: the win ride must leak and restore the " \
-                  "stack cookie first (mr5 ret2func-002 ORACLE)" do |c|
+                  "stack cookie first" do |c|
           c.fact "vuln", "sof"
           c.fact "pie", "false"
           c.fact "target_function", "true"
@@ -172,7 +174,7 @@ module Augure
           c.fact "plt", "__libc_start_main"
           c.not_fact "seccomp", "true"
         end
-        # The leak-first shape (mr5 ret2libc-001 ORACLE): PIE on, partial
+        # The leak-first shape: PIE on, partial
         # RELRO, puts@plt and register control - the chain leaks GOT[puts]
         # through puts@plt, derives the libc base and strikes system(). On
         # this shape the leak exists to serve the libc strike, so the
@@ -181,7 +183,7 @@ module Augure
         b.rule :app_ret2libc_leak_first, ["applicable", "ret2libc"],
           source: "PIE + partial RELRO + puts@plt + register control: " \
                   "leak GOT via puts@plt, compute the base, strike " \
-                  "system (mr5 ret2libc-001 ORACLE)" do |c|
+                  "system" do |c|
           c.fact "vuln", "sof"
           c.fact "nx", "true"
           c.fact "pie", "true"
@@ -217,7 +219,7 @@ module Augure
         b.rule :app_ret2plt_leak, ["applicable", "ret2plt_leak"],
           source: "PIE on, no partial-RELRO libc hop: leak via puts@plt " \
                   "with register control - the pure-PLT discipline " \
-                  "(mr5 ret2plt-002 ORACLE: full RELRO, leak then write)" do |c|
+                  "(full RELRO: leak then write)" do |c|
           c.fact "vuln", "sof"
           c.fact "nx", "true"
           c.fact "pie", "true"

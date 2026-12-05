@@ -28,8 +28,13 @@ because it generates text, not proofs. Augure generates proofs, not text:
 
 - **Propose** - Datalog rules over the target's fact base select every
   applicable technique. Decidable, terminating, readable.
-- **Verify** - arithmetic and SMT-LIB checks confirm the selected technique
-  is *numerically feasible*, not merely logically applicable.
+- **Verify** - a check registry confirms the selected technique is
+  *numerically feasible*, not merely logically applicable. A shared
+  constraint language (`nul_free`, `badchars`, `alignment`, `width_fit`,
+  `offset_arith`, `length_fit`) compiles to SMT-LIB; with a solver
+  (`--solver z3`) each check is `proven`/`refuted` by z3, without one it
+  falls back to the arithmetic path and says `arithmetic-only` - never a
+  `proven` the solver did not return (docs/adr/0004).
 - **Explain** - every decision ships with its provenance: every rule that
   fired (siblings included, each attributed), the facts that justified it,
   the Beta prior and the seeded draw that ranked it.
@@ -83,8 +88,10 @@ $ augure analyze target.facts --json
   "schema":     "augure/decision@1",
   "applicable": ["ret2plt", "rop"],
   "ranking":    ["ret2plt", "rop"],
-  "verified":   { "ret2plt": { "status": "sat", "checks": { "payload_fits": "sat" } },
-                  "rop":     { "status": "sat", "checks": { "payload_fits": "sat" } } },
+  "verified":   { "ret2plt": { "status": "sat",
+                    "checks": { "payload_fits": { "kind": "length_fit", "status": "arithmetic-only", "feasible": true } } },
+                  "rop":     { "status": "sat",
+                    "checks": { "payload_fits": { "kind": "length_fit", "status": "arithmetic-only", "feasible": true } } } },
   "selected":   "ret2plt",
   "plan":       ["ret2plt"],
   "explain": {
@@ -114,7 +121,8 @@ result[:explain]           # => { provenance: { "ret2plt" => [{ rule:, origin:, 
 | Facts | [`Augure::Facts`](docs/reference.md#fact-format) | Strict, schema-checked fact parser. Malformed input fails loudly, never silently. |
 | Rules | [`Augure::Rules`](docs/how-to-write-rules.md) | Rules-as-data: the single source of truth for applicability. |
 | Engine | [`Augure::Engine`](docs/reference.md#augureengine) | Forward-chaining evaluation with per-decision provenance. |
-| Verifier | [`Augure::Verifier`](docs/reference.md#augureverifier) | Arithmetic fast path + SMT-LIB emission. |
+| Constraints | [`Augure::Constraints`](docs/reference.md#constraint-language) | Shared constraint language (nul_free / badchars / alignment / width_fit / offset_arith / length_fit) -> SMT-LIB. The Augure<->Lictor contract. |
+| Verifier | [`Augure::Verifier`](docs/reference.md#augureverifier) | Arithmetic fast path + QF_BV / QF_LIA SMT-LIB emission. |
 | Solvers | [`Augure::SmtProcess`](docs/how-to-swap-solver.md) | Subprocess boundary to z3 / bitwuzla / cvc5. Timeout = `:unknown`, never a crash. |
 | Knowledge | [`Augure::KnowledgeBase`](docs/reference.md#augureknowledgebase) | 22 documented exploitation patterns; TF-IDF retrieval; Beta prior calibration. |
 | Bandit | [`Augure::Bandit`](docs/reference.md#augurebandit) | Thompson sampling over Beta posteriors, seeded and auditable. |

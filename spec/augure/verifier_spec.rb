@@ -49,11 +49,25 @@ RSpec.describe Augure::Verifier do
   end
 
   describe "SMT-LIB emission" do
-    it "emits a well-formed payload-fits query" do
+    it "emits a well-formed payload-fits query (QF_LIA length_fit)" do
       smt = described_class.payload_fits_smtlib(256, 40)
-      expect(smt).to include("(declare-const buffer_size Int)")
-      expect(smt).to include("(assert (>= buffer_size 40))")
+      expect(smt).to include("(set-logic QF_LIA)")
+      expect(smt).to include("(assert (= buffer 256))")
+      expect(smt).to include("(assert (= length 40))")
+      expect(smt).to include("(assert (<= length buffer))")
       expect(smt).to include("(check-sat)")
+    end
+
+    it "emits QF_BV for byte and address constraints" do
+      expect(described_class.nul_free_smtlib(word: nil, width: 8)).to include("(set-logic QF_BV)")
+      expect(described_class.nul_free_smtlib(word: 0x4011ab)).to include("(assert (= w (_ bv4198827 64)))")
+      expect(described_class.alignment_smtlib(addr: 0x401000, modulus: 0x1000)).to include("bvurem")
+      expect(described_class.width_fit_smtlib(value: 0xabcd, bytes: 2)).to include("bvult")
+      expect(described_class.offset_arith_smtlib(target: 0x1000, k: 0, base_align: 0x1000)).to include("bvadd")
+    end
+
+    it "wraps a negative offset to a non-negative 64-bit literal" do
+      expect(described_class.bv64(-1)).to eq("(_ bv18446744073709551615 64)")
     end
   end
 
@@ -90,6 +104,21 @@ RSpec.describe Augure::Verifier do
       expect(Augure::SmtProcess.solve(smt, solver: stub_path)).to eq(:unknown)
     ensure
       File.delete(stub_path)
+    end
+
+    it "detects an installed solver and ignores a missing one" do
+      expect(Augure::SmtProcess.available?("/bin/sh")).to be(true)
+      expect(Augure::SmtProcess.available?("/no/such/solver")).to be(false)
+      expect(Augure::SmtProcess.available?(nil)).to be(false)
+    end
+
+    it "drives a real reference solver through stdin (z3 needs -in)" do
+      solver = Augure::SmtProcess.find_solver
+      skip "no SMT solver on PATH (apt install z3)" unless solver
+      sat = described_class.length_fit_smtlib(buffer: 256, length: 40)
+      unsat = described_class.length_fit_smtlib(buffer: 32, length: 40)
+      expect(Augure::SmtProcess.solve(sat, solver: solver)).to eq(:sat)
+      expect(Augure::SmtProcess.solve(unsat, solver: solver)).to eq(:unsat)
     end
   end
 end

@@ -28,6 +28,10 @@ mcts:
   success: 0.40
 
 priors: [8, 12]
+priors_provenance:
+  kind: authored
+  rationale: >
+    mid-low authored prior: glibc < 2.34 only (hooks removed), house-of-style heap work.
 
 
 # The defender side (the corpus read backwards): what this technique

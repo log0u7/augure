@@ -52,7 +52,7 @@ module ProfilerBinaryBuilder
     bin
   end
 
-  # A binary whose .text carries the callme eval twin's gadget bytes
+  # A binary whose .text carries the three-register popper bytes
   # (pop rdi ; pop rsi ; pop rdx ; ret): the three-register popper the
   # chain needs to load rdi/rsi/rdx per stage.
   def pop_rdi_rsi_rdx(dir = Dir.mktmpdir("augure_pop3"))
@@ -89,7 +89,7 @@ module ProfilerBinaryBuilder
   end
 
   # A non-PIE binary defining a local stage function and a data string:
-  # the "announces NOTHING" twin shape, where the symbol table is the
+  # the announces-nothing shape, where the symbol table is the
   # address source (sym_addr).
   def local_symbols(dir = Dir.mktmpdir("augure_symaddr"))
     build_symbol_holder(dir, "local_symbols", ["-no-pie"])
@@ -107,9 +107,9 @@ module ProfilerBinaryBuilder
     src = File.join(dir, "#{name}.c")
     File.write(src, <<~C)
       #include <stdio.h>
-      __attribute__((noinline, used)) void vault_arm(void) { putchar('a'); }
-      __attribute__((used)) char arg_cmd[] = "cat flag.txt";
-      int main(void) { puts(arg_cmd); vault_arm(); return 0; }
+      __attribute__((noinline, used)) void stage_one(void) { putchar('a'); }
+      __attribute__((used)) char data_str[] = "hello";
+      int main(void) { puts(data_str); stage_one(); return 0; }
     C
     bin = File.join(dir, name)
     _out, err, status = Open3.capture3("gcc", src, "-o", bin,
@@ -299,6 +299,82 @@ module ProfilerBinaryBuilder
     bin
   end
 
+  # The dynamic-layer fixtures. A strcpy overflow whose vuln function the
+  # static frame read names, so the metasm tracer can break it, watch the
+  # return slot and prove the write. A moderate stdin input reaches the
+  # sink without smashing the return slot; a long one overflows it.
+  def dyn_overflow(dir = Dir.mktmpdir("augure_dyn"))
+    src = File.join(dir, "dyn_overflow.c")
+    File.write(src, <<~C)
+      #include <string.h>
+      #include <unistd.h>
+      __attribute__((noinline)) void vuln(void) {
+        char buf[64]; char line[300];
+        int n = read(0, line, 300); line[n > 0 ? n : 0] = 0;
+        strcpy(buf, line); /* unbounded: the overflow sink */
+      }
+      int main(void) { vuln(); return 0; }
+    C
+    bin = File.join(dir, "dyn_overflow")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  # Prints a pointer into its OWN image (&main): the leak lands in the
+  # program-image region, classified by range, not by symbol.
+  def image_leak(dir = Dir.mktmpdir("augure_ileak"))
+    src = File.join(dir, "image_leak.c")
+    File.write(src, <<~C)
+      #include <stdio.h>
+      #include <unistd.h>
+      __attribute__((noinline)) void vuln(void) { char buf[64]; read(0, buf, 256); }
+      int main(void) {
+        setvbuf(stdout, 0, 2, 0);
+        printf("ptr %p\\n", (void *) &main);
+        vuln(); return 0;
+      }
+    C
+    bin = File.join(dir, "image_leak")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  # Prints a libc pointer (&puts): the leak lands in the libc region.
+  def libc_leak(dir = Dir.mktmpdir("augure_lleak"))
+    src = File.join(dir, "libc_leak.c")
+    File.write(src, <<~C)
+      #include <stdio.h>
+      #include <unistd.h>
+      __attribute__((noinline)) void vuln(void) { char buf[64]; read(0, buf, 256); }
+      int main(void) {
+        setvbuf(stdout, 0, 2, 0);
+        printf("ptr %p\\n", (void *) &puts);
+        vuln(); return 0;
+      }
+    C
+    bin = File.join(dir, "libc_leak")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  # scanf("%s"): the input path truncates at whitespace and newline - the
+  # transforming bytes an observation (not a hardcoded not_fact) finds.
+  def scanf_word(dir = Dir.mktmpdir("augure_scanf"))
+    src = File.join(dir, "scanf_word.c")
+    File.write(src, <<~C)
+      #include <stdio.h>
+      __attribute__((noinline)) void vuln(void) { char buf[256]; scanf("%s", buf); }
+      int main(void) { setvbuf(stdout, 0, 2, 0); vuln(); return 0; }
+    C
+    bin = File.join(dir, "scanf_word")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  def build(src, bin, extra)
+    _out, err, status = Open3.capture3("gcc", src, "-o", bin,
+      "-fno-stack-protector", "-O0", *extra)
+    raise "build failed: #{err}" unless status.success?
+
+    bin
+  end
+
   def local_system(dir = Dir.mktmpdir("augure_local"))
     # a binary whose ONLY interesting symbol is a LOCAL function named
     # exactly `system`: the ret2plt trap - if the profiler emits
@@ -314,5 +390,17 @@ module ProfilerBinaryBuilder
     raise "build failed: #{err}" unless status.success?
 
     bin
+  end
+
+  # A dynamically linked binary with PARTIAL RELRO: the GOT is
+  # writable, the got_overwrite family gate. The flags are explicit:
+  # the toolchain default is full RELRO on hardened distros.
+  def partial_relro(dir = Dir.mktmpdir("augure_relro"))
+    build_symbol_holder(dir, "partial_relro", ["-Wl,-z,lazy"])
+  end
+
+  # The full-RELRO variant. The GOT is sealed - the gate must stay shut.
+  def full_relro(dir = Dir.mktmpdir("augure_relro"))
+    build_symbol_holder(dir, "full_relro", ["-Wl,-z,relro,-z,now"])
   end
 end

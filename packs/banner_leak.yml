@@ -28,6 +28,10 @@ mcts:
   success: 0.60
 
 priors: [7, 13]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: the announced leak is an enabler, not a finisher; the built-in table dominates when both apply.
 
 
 # The defender side (the corpus read backwards): what this technique

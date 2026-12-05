@@ -28,6 +28,10 @@ mcts:
   success: 0.30
 
 priors: [7, 13]
+priors_provenance:
+  kind: authored
+  rationale: >
+    mid-low authored prior: unsorted-bin + FSOP, glibc < 2.26 only.
 
 
 # The defender side (the corpus read backwards): what this technique

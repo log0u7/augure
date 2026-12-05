@@ -28,7 +28,35 @@ mcts:
   terminal: true
   success: 0.30
 
-priors: [1, 5]
+build:
+  technique: ret2vdso
+  # the vDSO is mapped at a near-static offset for the process's
+  # lifetime: gadgets in it survive PIE randomization of the main
+  # image. The leak stage: puts(GOT[puts]) rides the libc pointer out
+  # (the echo carries the raw bytes). The strike: the exploit hunts
+  # the vDSO's syscall gadget in the auxv walk (the leak facts), then
+  # rides the chain: pop rdi, rsi, rdx, rax; the vDSO's syscall; ret.
+  # declared payload property: both variants chain const:0 words and 64-bit addresses - embedded NUL bytes.
+  # A NUL-terminated sink (strcpy family) truncates such a payload:
+  # the decision marks the technique unbuildable under nul_free.
+  properties: [embedded_nul]
+  variants:
+    - name: leak_stage
+      layout:
+        - [padding, measured_offset]
+        - [chain, "gadget:pop_rdi_rsi_rdx_ret", "const:0", "const:0", "const:0",
+           "got_addr:puts", "plt_addr:puts"]
+    - name: strike
+      layout:
+        - [padding, measured_offset]
+        - [chain, "gadget:pop_rdi_rsi_rdx_ret", "leak:binsh", "const:0",
+           "const:0", "gadget:pop_rax_ret", "const:59", "leak:vdso_syscall"]
+
+priors: [5, 15]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: niche technique whose gadgets depend on the kernel's vDSO build; ret2libc must dominate when both apply (spec/augure/prior_spec.rb).
 
 
 # The defender side (the corpus read backwards): what this technique

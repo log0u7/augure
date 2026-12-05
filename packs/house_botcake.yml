@@ -28,6 +28,10 @@ mcts:
   success: 0.45
 
 priors: [8, 12]
+priors_provenance:
+  kind: authored
+  rationale: >
+    mid-low authored prior: tcache-era double-free house, glibc-version sensitive.
 
 
 # The defender side (the corpus read backwards): what this technique

@@ -29,6 +29,10 @@ mcts:
   success: 0.45
 
 priors: [7, 13]
+priors_provenance:
+  kind: authored
+  rationale: >
+    mid-low authored prior: libc setcontext/sigreturn frame, needs a libc leak first.
 
 
 # The defender side (the corpus read backwards): what this technique

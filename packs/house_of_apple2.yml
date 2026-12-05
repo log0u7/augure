@@ -28,6 +28,10 @@ mcts:
   success: 0.30
 
 priors: [5, 15]
+priors_provenance:
+  kind: authored
+  rationale: >
+    low authored prior: FSOP on _IO_wfile_jumps, high-skill multi-stage chain.
 
 
 # The defender side (the corpus read backwards): what this technique
