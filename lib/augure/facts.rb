@@ -21,7 +21,16 @@ module Augure
       "remote" => 1, "verified" => 1, "win_symbol" => 2,
       "crash_site" => 1, "vuln_function" => 1, "sink" => 1, "leaked_address" => 2,
       "has_reg_control" => 1, "has_pivot_gadget" => 1, "has_syscall_gadget" => 1,
-      "plt_addr" => 2, "got_addr" => 2, "cve" => 1, "sym_addr" => 2
+      "plt_addr" => 2, "got_addr" => 2, "cve" => 1, "sym_addr" => 2,
+      # --- dynamic-analysis observed facts (profiler dynamic layer) ---
+      # Emitted only with :observed provenance by the metasm/gdb tracer.
+      # input_max_len: the length the input path actually accepted.
+      # input_badchar: a byte value that truncates/transforms the input.
+      # leak_region: the runtime region a leaked pointer belongs to.
+      # write_site/observed_transition: the proven overflow write locus
+      # (by runtime module, generic label) and a minimal protocol step.
+      "input_max_len" => 1, "input_badchar" => 1, "leak_region" => 1,
+      "write_site" => 1, "observed_transition" => 1
     }.freeze
 
     STRING_TYPES = {
@@ -35,7 +44,10 @@ module Augure
       "got_addr" => %w[string integer],
       "sym_addr" => %w[string integer],
       "glibc_minor" => %w[integer],
-      "cve" => %w[string]
+      "cve" => %w[string],
+      # --- dynamic-analysis observed facts (profiler dynamic layer) ---
+      "input_max_len" => %w[integer],
+      "input_badchar" => %w[integer]
     }.freeze
 
     # Closed value domains: a typo'd atom ("ture", "maybe") would parse,
@@ -53,7 +65,9 @@ module Augure
       "remote" => %w[true false], "verified" => %w[remote],
       "has_reg_control" => %w[true false], "has_pivot_gadget" => %w[true false],
       "has_syscall_gadget" => %w[true false],
-      "return_addr_filtered" => %w[true false]
+      "return_addr_filtered" => %w[true false],
+      # --- dynamic-analysis observed facts (profiler dynamic layer) ---
+      "leak_region" => %w[stack libc heap pie unknown]
     }.freeze
 
     # Hard cap on suggested facts accepted in one merge (P1): an LLM

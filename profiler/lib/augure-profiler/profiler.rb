@@ -54,6 +54,30 @@ module AugureProfiler
       facts
     end
 
+    # The provenance-aware entry point. The static facts (metasm) are
+    # tagged :static on a Provenance::Trail; with dynamic: true the
+    # debugger enriches the trail with :observed facts - leak regions,
+    # input-channel constraints, and a fuzzer-found crash qualified into
+    # vuln("sof") (which corroborates the static read into :verified).
+    # #facts stays the plain static store for the existing callers; this
+    # is the path that carries provenance.
+    #
+    # @return [Provenance::Trail] #facts is the engine-ready store,
+    #   #to_s carries the auditable provenance trail.
+    def profile(dynamic: false, crash_input: nil, fuzz: false)
+      trail = Provenance::Trail.from_static(facts)
+      return trail unless dynamic
+
+      ObservedFacts.observe_leaks(trail, @path)
+      ObservedFacts.observe_channel(trail, @path)
+      if crash_input
+        ObservedFacts.qualify_crash(trail, @path, crash_input)
+      elsif fuzz
+        ObservedFacts.discover_and_qualify(trail, @path)
+      end
+      trail
+    end
+
     # The vuln facts the binary itself carries, so the operator's
     # suggest stays for the knowledge NO ELF can show (a lib-side
     # overflow, a heap class, a filter). The static frame read is the
