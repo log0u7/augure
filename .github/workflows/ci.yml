@@ -66,7 +66,7 @@ jobs:
   #   profiler       every PR + push: all profiler specs EXCEPT `:slow`
   #                  (~30 s). The `:slow` tag marks the two specs that do a
   #                  full-.text metasm disassembly (checksec_spec,
-  #                  sym_addr_spec, ~10 min).
+  #                  sym_addr_spec, ~25 min locally).
   #   profiler-slow  push to main + manual dispatch: ONLY the `:slow` specs.
   #   Specs that need the local ROP Emporium cache report as pending on CI.
   profiler:
@@ -89,7 +89,7 @@ jobs:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.code == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: ruby/setup-ruby@v1
