@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- ci: the profiler sub-gem specs (`profiler/spec/`) now run in CI. A
+  `profiler` job runs everything not tagged `:slow` on every PR and push;
+  a `profiler-slow` job runs the two full-.text metasm specs
+  (`checksec_spec`, `sym_addr_spec`, tagged `:slow`) on push to main and
+  on manual dispatch. The main `test` job is documented as the required
+  gate for the anti-contamination guard.
 - seccomp: the fact is derived from the prctl SUBCOMMAND, not the mere
   `prctl` import. New closed fact `seccomp_call` (`prctl_set_seccomp`,
   `seccomp_syscall`, `prctl_other`, `prctl_unresolved`), emitted by the
