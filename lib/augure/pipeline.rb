@@ -43,6 +43,10 @@ module Augure
       effective_priors = PackLoader.priors_with(packs, priors || default_priors)
       engine_result = Engine.new(facts, rules: engine_rules).run
       applicable = engine_result.applicable
+      # Per-technique confidence (docs/reference.md, "Weighted facts"). Empty
+      # for an unweighted fact base, in which case every consumer below sees
+      # the identity weight 1.0 and behaves exactly as before.
+      confidence = applicable.to_h { |t| [t, engine_result.confidence(t)] }.select { |_, c| c < 1.0 }
 
       solver = SmtProcess.find_solver if solver == :auto
       constraints = Buildability.constraints(facts)
@@ -57,17 +61,17 @@ module Augure
       assessment = Buildability.assess(applicable, facts: facts, packs: packs,
         buildable: Array(buildable).map(&:to_s), constraints: constraints)
       build = buildable && assessment
-      ranking = rank(applicable, bandit, build)
+      ranking = rank(applicable, bandit, build, confidence)
       candidates = verified.select { |_, v| v[:status] == :sat }.keys
       candidates = applicable if candidates.empty?
       if build
         buildable_candidates = candidates.select { |t| build[t][:buildable] }
         candidates = buildable_candidates unless buildable_candidates.empty?
       end
-      selected = bandit.select(candidates)
-      plan = plan ? plan_for(applicable, seed: seed, packs: packs) : []
-      buildable_ranking = rank(applicable, bandit, assessment).select { |t| assessment[t][:buildable] }
-      class_ranking = rank(applicable, bandit, nil)
+      selected = bandit.select(candidates, confidence: confidence)
+      plan = plan ? plan_for(applicable, seed: seed, packs: packs, confidence: confidence) : []
+      buildable_ranking = rank(applicable, bandit, assessment, confidence).select { |t| assessment[t][:buildable] }
+      class_ranking = rank(applicable, bandit, nil, confidence)
 
       decision = {
         applicable: applicable,
@@ -83,6 +87,10 @@ module Augure
         priors: effective_priors, packs: packs, ranking: ranking, class_ranking: class_ranking,
         buildable_ranking: buildable_ranking, selected: selected, plan: plan, consumer_priors: priors
       )
+      # additive, present only when some applicable technique rests on a
+      # weighted fact: {technique => confidence in [0, 1)}. A confidence,
+      # never a proof; absent for an unweighted fact base.
+      decision[:confidence] = confidence unless confidence.empty?
       decision[:suggest] = suggest_stats if suggest_stats
       decision[:build_constraints] = constraints unless constraints.empty?
       decision[:candidates] = candidates_for(ranking, packs, constraints)
@@ -109,10 +117,10 @@ module Augure
     # The ranking policy (deterministic, docs/reference.md): with build
     # information, buildable techniques first; then the prior mean;
     # ties broken by fewer unresolved layout refs, then by name.
-    def rank(applicable, bandit, build)
+    def rank(applicable, bandit, build, confidence = {})
       applicable.sort_by do |t|
         b = build && build[t]
-        [(b && !b[:buildable]) ? 1 : 0, -bandit.mean(t), b ? b[:unresolved] : 0, t]
+        [(b && !b[:buildable]) ? 1 : 0, -bandit.weighted_mean(t, confidence.fetch(t, 1.0)), b ? b[:unresolved] : 0, t]
       end
     end
 
@@ -209,11 +217,11 @@ module Augure
         results.find { |r| r[:feasible].nil? } || results.first
     end
 
-    def plan_for(applicable, seed: nil, packs: nil)
+    def plan_for(applicable, seed: nil, packs: nil, confidence: {})
       return [] if applicable.empty?
 
       model = packs ? Mcts.merged_model(packs) : Mcts::STAGE_MODEL
-      _first, path = Mcts.plan(applicable, iterations: 2000, seed: seed || 42, model: model)
+      _first, path = Mcts.plan(applicable, iterations: 2000, seed: seed || 42, model: model, confidence: confidence)
       path
     end
   end

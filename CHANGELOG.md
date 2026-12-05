@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- weighted facts ("ProbLog light", N1): an optional per-fact confidence in
+  [0.0, 1.0] (`Facts#add(..., confidence:)`, `// confidence=0.6` marker),
+  metadata on the fact instance with no schema or arity change. It
+  multiplies along a derivation (best derivation per technique, clamped),
+  and weights the ranking key, the Thompson draw and the MCTS stage
+  success. Default 1.0 is the identity: unweighted decisions and the
+  33/33 concordance are bit-for-bit unchanged. `decision.confidence` is an
+  additive field, present only when a weight applies. A confidence is never
+  a proof: it neither removes a technique nor affects `verified`. See
+  `docs/reference.md`, "Weighted facts".
 - explain: additive `explain.chain` (`Augure::Explain`), the audit chain
   fact (provenance: measured / suggested / default / derived) -> rule (id,
   origin, `source:`) -> prior (value + provenance) -> ranking / class /

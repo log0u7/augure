@@ -131,6 +131,39 @@ libc function name on purpose (the engine matches hints by regex).
 | `remote` | 1 | string | the facts describe a remote service, not a local ELF |
 | `verified` | 1 | string | `"remote"` = validated by a differential probe: the remote faults like the local model |
 
+### Weighted facts (optional confidence)
+
+A fact instance may carry an optional **confidence** in `[0.0, 1.0]`
+("ProbLog light"). It is metadata on the instance, never a predicate or an
+arity change: the closed schema is untouched, and a fact without a weight
+serializes and parses exactly as before.
+
+```
+plt("system"). // confidence=0.6
+plt("system"). // suggested // confidence=0.6   (suggested AND weighted)
+```
+
+- Default is `1.0`, the multiplicative identity: an unweighted fact base
+  produces a bit-for-bit identical decision, and `confidence` is absent from
+  it. A value outside `[0, 1]` (or not a number) is a loud `MalformedFact`.
+- Along one derivation confidences **multiply** (independence assumed); when
+  several rules fire the same technique the **best** derivation stands (no
+  noisy-or: sibling rules over shared facts are not independent). Negated
+  conditions and closed-world defaults weigh 1.0. Results are clamped to
+  `[0, 1]`.
+- It then weights the evidence downstream: the ranking key is
+  `prior_mean * confidence` (`Bandit#weighted_mean`), the Thompson draw is
+  scaled the same way, and `Mcts.plan(confidence:)` scales each stage's
+  success. The decision gains an additive `confidence: {technique => c}`
+  (only techniques below 1.0, only when present).
+- **Honesty:** a weight is a confidence, never a proof. A low-confidence fact
+  does not become "proven", does not remove an applicable technique, and does
+  not touch `verified` or the solver verdicts; it only lowers how the
+  technique ranks. On re-adding or merging the same fact the more confident
+  reading is kept.
+- API: `Facts#add(name, *args, confidence: 1.0)`, `#confidence_of`,
+  `#weighted?`, `Engine::Result#confidence(technique)`.
+
 ### write_site and input_badchar (observed facts)
 
 `write_site(label)` records which kind of code wrote over the saved return
@@ -259,6 +292,8 @@ stderr names the line). `coverage` always exits 0 (an analysis, not a gate).
 - `#each`, `#size`, `#[]` - iteration, count, direct lookup.
 - `#merge(other) -> Facts` - combined copy.
 - `#to_s -> String` - deterministic emission; round-trips.
+- `#add(name, *args, confidence: 1.0)`, `#confidence_of(name, *args)`,
+  `#weighted?` - optional per-fact confidence (see "Weighted facts").
 
 ### `Augure::Engine`
 
@@ -280,12 +315,16 @@ stderr names the line). `coverage` always exits 0 (an analysis, not a gate).
 - `#rankings -> [[tech, mean], ...]` - ALL arms sorted by prior mean
   (deterministic, not a draw).
 - `#mean(tech) -> Float` - the prior mean (alpha / (alpha + beta)).
+- `#weighted_mean(tech, confidence = 1.0)` - prior mean times confidence;
+  identical to `#mean` at 1.0. `#select(verified, confidence: {})` scales
+  each draw the same way.
 - `#select(verified)` - the Thompson sampler (the draw).
 
 ### `Augure::Mcts`
 
 - `.plan(allowed, iterations: 2000, seed:) -> [first_move, path]`
-  (`model:` overrides the transition graph; technique packs merge into
+  (`confidence: {tech => weight}` scales stage success, 1.0 = unchanged;
+  `model:` overrides the transition graph; technique packs merge into
   it via `merged_model(packs)`)
 - `.available(caps, allowed)`, `.transition(caps, tech)`,
   `.terminal?(caps, model:)` - terminal = any capability provided by a

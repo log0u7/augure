@@ -115,6 +115,13 @@ module Augure
     # hostile hand-edited line can close a gate, never open one.
     SUGGESTED_MARKER_RE = %r{\s*//\s*suggested\z}
 
+    # The on-disk confidence marker: `fact(...). // confidence=0.7`. Metadata
+    # on a fact INSTANCE, never a predicate or an arity change. Absent means
+    # 1.0 and an unweighted fact serializes exactly as before. A confidence
+    # is a degree of belief, never a proof (docs/reference.md, "Weighted
+    # facts").
+    CONFIDENCE_MARKER_RE = /\s*\/\/\s*confidence=(\S+)\z/
+
     include Enumerable
 
     def self.parse(text)
@@ -128,18 +135,20 @@ module Augure
     def initialize
       @rels = {}
       @sources = {}
+      @confidences = {}
     end
 
     def parse(text)
       text.each_line.with_index(1) do |line, lineno|
         line = line.rstrip
+        line, confidence = split_confidence(line, lineno)
         # the P3 marker travels WITH the fact line: strip it and tag the
         # fact as the weaker provenance class before grammar validation
         suggested = !line.sub!(SUGGESTED_MARKER_RE, "").nil?
         line = line.rstrip
         next if line.empty? || line.start_with?("//")
 
-        consume(line, lineno, source: suggested ? :suggested : :measured)
+        consume(line, lineno, source: suggested ? :suggested : :measured, confidence: confidence)
       end
       self
     end
@@ -165,6 +174,8 @@ module Augure
       sources = merged.instance_variable_get(:@sources)
       other_r = other.instance_variable_get(:@rels)
       other_s = other.instance_variable_get(:@sources)
+      confidences = merged.instance_variable_get(:@confidences)
+      other_c = other.instance_variable_get(:@confidences)
       SCHEMA.each_key do |name|
         combined = Array(@rels[name]) + Array(other_r[name])
         next if combined.empty?
@@ -175,6 +186,10 @@ module Augure
           own = Array(@sources[key])
           ext = Array(other_s[key])
           sources[key] = (own + ext).uniq unless own.empty? && ext.empty?
+          # the same fact on both sides: the more confident reading stands
+          # (an unweighted side is 1.0, so it wins and the fact stays unweighted)
+          c = [@confidences.fetch(key, 1.0), other_c.fetch(key, 1.0)].max
+          confidences[key] = c if c < 1.0
         end
       end
       merged
@@ -199,6 +214,7 @@ module Augure
         line = line.rstrip
         next if line.empty? || line.start_with?("//")
 
+        line, confidence = split_confidence(line, lineno)
         name, args = parse_line(line, lineno)
         if @rels[name]&.include?(args)
           # duplicate line: record the provenance (both classes agree)
@@ -211,7 +227,7 @@ module Augure
           dropped += 1
         else
           begin
-            add(name, *args, source: :suggested)
+            add(name, *args, source: :suggested, confidence: confidence)
           rescue UnknownPredicate, MalformedFact => e
             raise e.class, "line #{lineno}: #{e.message}"
           end
@@ -234,7 +250,12 @@ module Augure
     # suggested facts. The class is recorded in a parallel registry and
     # reported by #source_of, so a decision can be audited against what
     # the binary actually showed versus what the model claimed.
-    def add(name, *args, source: :measured)
+    #
+    # confidence: optional degree of belief in [0.0, 1.0] attached to THIS
+    # fact instance (default 1.0 = today's behaviour, byte for byte). It is
+    # metadata, never a predicate: a low-confidence fact is still not proven.
+    def add(name, *args, source: :measured, confidence: 1.0)
+      confidence = check_confidence(name, confidence)
       raise UnknownPredicate, "unknown predicate #{name.inspect}" unless SCHEMA.key?(name)
 
       arity = SCHEMA[name]
@@ -266,6 +287,10 @@ module Augure
 
         raise MalformedFact, "#{name}: fact atoms may not be empty strings"
       end
+      key = [name, args]
+      # re-adding a fact keeps the more confident reading (1.0 if unweighted)
+      combined = @rels[name]&.include?(args) ? [confidence_of(name, *args), confidence].max : confidence
+      (combined < 1.0) ? @confidences[key] = combined : @confidences.delete(key)
       (@rels[name] ||= []) << args
       (@sources[[name, args]] ||= []) << source unless @sources[[name, args]]&.include?(source)
       self
@@ -283,19 +308,56 @@ module Augure
       @sources[[name, args]]&.include?(:measured)
     end
 
+    # The confidence of one fact instance: 1.0 unless a weight below 1.0 was
+    # attached. Never a proof - see CONFIDENCE_MARKER_RE.
+    def confidence_of(name, *args)
+      @confidences.fetch([name, args], 1.0)
+    end
+
+    # True when at least one fact carries a weight below 1.0.
+    def weighted?
+      !@confidences.empty?
+    end
+
     def to_s
       SCHEMA.filter_map do |name, _arity|
         @rels.fetch(name, []).map do |tuple|
           sources = @sources[[name, tuple]] || []
           line = emit_fact(name, tuple)
-          next line if sources.include?(:measured) || !sources.include?(:suggested)
-
-          line.sub(/\n\z/, " // suggested\n")
+          unless sources.include?(:measured) || !sources.include?(:suggested)
+            line = line.sub(/\n\z/, " // suggested\n")
+          end
+          weight = @confidences[[name, tuple]]
+          line = line.sub(/\n\z/, " // confidence=#{weight}\n") if weight
+          line
         end
       end.join
     end
 
     private
+
+    # Strips a trailing `// confidence=<float>` marker. Loud on a value
+    # outside [0, 1] or not a number: a hand-edited weight must not silently
+    # become 1.0 (nor exceed it).
+    def split_confidence(line, lineno)
+      match = line.match(CONFIDENCE_MARKER_RE)
+      return [line, 1.0] unless match
+
+      raw = match[1]
+      unless raw.match?(/\A(?:0|1)(?:\.\d+)?\z/) && raw.to_f <= 1.0
+        raise MalformedFact, "line #{lineno}: confidence #{raw.inspect} is not a number in [0.0, 1.0]"
+      end
+
+      [line.sub(CONFIDENCE_MARKER_RE, "").rstrip, raw.to_f]
+    end
+
+    def check_confidence(name, confidence)
+      unless confidence.is_a?(Numeric) && confidence.to_f.finite? && confidence.to_f.between?(0.0, 1.0)
+        raise MalformedFact, "#{name}: confidence #{confidence.inspect} is outside [0.0, 1.0]"
+      end
+
+      confidence.to_f
+    end
 
     # Pure parsing: validates the grammar, vocabulary and atoms of one
     # fact line and returns [name, args] without touching the store.
@@ -338,9 +400,9 @@ module Augure
       raise MalformedFact, "libc_offset: offset must be in 0...#{LIBC_OFFSET_MAX}" unless offset.between?(0, LIBC_OFFSET_MAX - 1)
     end
 
-    def consume(line, lineno, source: :measured)
+    def consume(line, lineno, source: :measured, confidence: 1.0)
       name, args = parse_line(line, lineno)
-      add(name, *args, source: source)
+      add(name, *args, source: source, confidence: confidence)
     end
 
     def parse_args(raw, name, lineno)

@@ -87,12 +87,22 @@ module Augure
       arm(technique).mean
     end
 
+    # The prior mean weighted by the confidence that the technique applies
+    # at all: P(success) = P(applicable) * P(success | applicable)
+    # (ProbLog-style, clamped to [0, 1]). A confidence of 1.0 returns the
+    # plain prior mean unchanged (x * 1.0 == x exactly in IEEE-754). A
+    # confidence is a degree of belief, never a proof.
+    def weighted_mean(technique, confidence = 1.0)
+      mean(technique) * confidence.clamp(0.0, 1.0)
+    end
+
     # Thompson sample, restricted to the verified techniques. Deterministic
-    # for a fixed rng seed.
-    def select(verified)
+    # for a fixed rng seed. +confidence+ ({tech => weight}) scales each draw;
+    # missing / 1.0 weights leave every draw, and so the argmax, untouched.
+    def select(verified, confidence: {})
       return nil if verified.empty?
 
-      verified.max_by { |t| arm(t).sample }
+      verified.max_by { |t| arm(t).sample * confidence.fetch(t, 1.0).clamp(0.0, 1.0) }
     end
 
     def rankings

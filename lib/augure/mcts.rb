@@ -83,7 +83,7 @@ module Augure
       # Random rollout: discounted product of success rates down the path.
       # Reaching shell is necessary but not sufficient: the terminal
       # technique's own success scales the reward.
-      def rollout(caps, allowed, depth: 0, rng: Random.new, max_depth: MAX_DEPTH, model: STAGE_MODEL)
+      def rollout(caps, allowed, depth: 0, rng: Random.new, max_depth: MAX_DEPTH, model: STAGE_MODEL, confidence: {})
         return 1.0 if terminal?(caps, model: model)
         return 0.0 if depth >= max_depth
 
@@ -91,13 +91,14 @@ module Augure
         return 0.0 if avail.empty?
 
         tech = avail[rand_index(rng, avail.size)]
-        success = stage(tech, model: model)[3]
+        success = stage(tech, model: model)[3] * weight(confidence, tech)
         new_caps = transition(caps, tech, model: model)
-        success * (DISCOUNT**depth) * rollout(new_caps, allowed, depth: depth + 1, rng: rng, model: model)
+        success * (DISCOUNT**depth) * rollout(new_caps, allowed, depth: depth + 1, rng: rng, model: model, confidence: confidence)
       end
 
       # MCTS from an empty capability set: best first move + most-visited path.
-      def plan(allowed, iterations: 2000, seed: nil, model: STAGE_MODEL)
+      # +confidence+ ({tech => weight in [0,1]}) scales each stage's success.
+      def plan(allowed, iterations: 2000, seed: nil, model: STAGE_MODEL, confidence: {})
         rng = seed ? Random.new(seed) : Random.new
         root = Node.new(caps: caps)
         root.untried = available(root.caps, allowed, model: model)
@@ -123,9 +124,9 @@ module Augure
           # 3. Simulation. An already-terminal expansion node scores its own
           #    technique's success, not a flat 1.0.
           reward = if terminal?(node.caps, model: model) && node.technique_used
-            stage(node.technique_used, model: model)[3]
+            stage(node.technique_used, model: model)[3] * weight(confidence, node.technique_used)
           else
-            rollout(node.caps, allowed, rng: rng, model: model)
+            rollout(node.caps, allowed, rng: rng, model: model, confidence: confidence)
           end
           # 4. Backpropagation
           until node.nil?
@@ -147,6 +148,13 @@ module Augure
       end
 
       private
+
+      # Per-technique evidence weight in [0, 1]; absent = 1.0, the
+      # multiplicative identity (success * 1.0 == success exactly), so an
+      # unweighted plan is bit-for-bit the plan without this parameter.
+      def weight(confidence, tech)
+        confidence.fetch(tech, 1.0).clamp(0.0, 1.0)
+      end
 
       def rand_index(rng, n)
         (rng.rand * n).to_i.clamp(0, n - 1)
