@@ -74,6 +74,7 @@ module Augure
       }
       decision[:suggest] = suggest_stats if suggest_stats
       decision[:build_constraints] = constraints unless constraints.empty?
+      decision[:candidates] = candidates_for(ranking, packs, constraints)
       if build
         decision[:buildability] = build
         # the technique-class answer, before buildability reorders it:
@@ -81,6 +82,15 @@ module Augure
         decision[:class_ranking] = rank(applicable, bandit, nil)
       end
       decision
+    end
+
+    # decision@2: one entry per applicable technique, in ranking order,
+    # each with its explicit constraints: list (CONTRACT-constraints.md).
+    def candidates_for(ranking, packs, constraints)
+      pack_by_tech = Array(packs).each_with_object({}) { |p, h| h[p.technique] = p }
+      ranking.map do |tech|
+        {technique: tech, constraints: Buildability.candidate_constraints(pack_by_tech[tech], constraints)}
+      end
     end
 
     # The ranking policy (deterministic, docs/reference.md): with build

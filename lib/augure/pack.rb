@@ -257,7 +257,25 @@ module Augure
       unless valid_properties?(build["properties"])
         reject "build: properties must be from #{Buildability::PROPERTY_VIOLATES.keys.inspect}"
       end
-      @build = build
+      @build = build.merge("constraints" => validate_build_constraints(build["constraints"])).compact
+    end
+
+    # build.constraints (optional): the preconditions the pack declares on
+    # its own payload, as CONTRACT-constraints.md section-2 objects. The
+    # vocabulary and the per-kind required fields are the registry's own
+    # (Constraints.normalize), so a pack cannot declare what the verifier
+    # cannot check.
+    def validate_build_constraints(list)
+      return nil if list.nil?
+
+      unless list.is_a?(Array) && list.all? { |c| c.is_a?(Hash) }
+        reject "build: constraints must be a list of constraint objects (kind: #{Constraints::KINDS.join(", ")})"
+      end
+      list.each_with_index.map do |c, i|
+        Constraints.normalize(c)
+      rescue Error, ArgumentError, TypeError => e
+        reject "build: constraints[#{i}]: #{e.message}"
+      end.uniq
     end
 
     def valid_properties?(props)

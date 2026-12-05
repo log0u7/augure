@@ -53,6 +53,13 @@ aimed lab-specific symbols).
 
 ### Added
 
+- **Explicit `constraints:` per decision candidate** (CONTRACT section
+  6). A pack's optional `build.constraints` declares section-2
+  constraint objects (vocabulary and required fields gated at load);
+  `Pipeline.analyze` adds `decision[:candidates]`, one
+  `{technique:, constraints:}` per applicable technique in ranking
+  order, the declared constraints merged with the fact-derived ones and
+  de-duplicated. `build_constraints` is kept.
 - `observed_outcome("tech","reason")` in the closed fact schema (two
   free-text strings): the typed-failure atom a consumer emits after an
   attempt now round-trips instead of being rejected as unknown.

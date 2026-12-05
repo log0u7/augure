@@ -42,6 +42,16 @@ module Augure
       {"nul_free" => {"because" => sinks.map { |s| %(sink("#{s}")) }}}
     end
 
+    # The explicit constraints: list of one candidate (CONTRACT section 2
+    # objects): what its pack declares, then what the facts impose,
+    # de-duplicated. Fact-derived constraints are symbolic (word: nil):
+    # the concrete slot words only exist at build time.
+    def candidate_constraints(pack, constraints)
+      declared = Array(pack&.build&.dig("constraints"))
+      derived = constraints.keys.map { |kind| Constraints.normalize("kind" => kind) }
+      (declared + derived).uniq
+    end
+
     # @param buildable [Array<String>] techniques the CONSUMER can build
     #   (its own built-in layouts); pack `build:` sections are added here
     # @return [Hash{String => Hash}] per applicable technique:
