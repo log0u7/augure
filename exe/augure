@@ -174,6 +174,8 @@ when "analyze"
       puts "applicable: #{result[:applicable].join(", ")}"
       puts "selected:   #{result[:selected]}"
       puts "plan:       #{result[:plan].join(" -> ")}"
+      puts "class:      #{result[:class_ranking].join(", ")}"
+      puts "buildable:  #{result[:buildable_ranking].join(", ")}"
       result[:explain][:provenance].each do |tech, provs|
         provs.each do |p|
           puts "  #{tech} <- #{p[:rule]} (#{p[:evidence].map { |e| e.join("=") }.join(", ")})"
