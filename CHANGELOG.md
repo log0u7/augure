@@ -53,6 +53,12 @@ aimed lab-specific symbols).
 
 ### Added
 
+- **Generic writable anchor** in the build slot vocabulary: an `anchor`
+  slot (and `anchor:ROLE` chain refs) names a writable scratch region by
+  role from a closed set (`bss`, `data`, `writable_scratch`), never by an
+  address or a target symbol. The jop and setcontext_srop packs still
+  ship without a layout (see the Remediation note): giving them one is
+  deferred until the consumer interprets the anchor slot.
 - **Explicit `constraints:` per decision candidate** (CONTRACT section
   6). A pack's optional `build.constraints` declares section-2
   constraint objects (vocabulary and required fields gated at load);

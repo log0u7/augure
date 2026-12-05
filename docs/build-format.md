@@ -46,6 +46,10 @@ A build layout is an ordered list of slots (data, in
 | `dword` | same | 4 bytes (x86), whatever the arch |
 | `shellcode` | `sh`, `bash`, `orw` (+ the flag path as the third element), or `file` with `--payload-file` | the assembled stub |
 | `chain` | one or more refs | one arch-width word per ref, in order |
+| `anchor` | a role: `bss`, `data` or `writable_scratch` | a writable scratch region named by ROLE, resolved by the consumer; never an address or a target symbol |
+
+An `anchor:ROLE` ref is accepted in a `chain` slot as well. The role set
+is closed: a literal address or a symbol name is rejected at pack load.
 
 The `chain` refs resolve against the facts, loud `BuildError` on any
 missing piece: `gadget:TYPE`, `plt_addr:NAME`, `got_addr:NAME` (the
