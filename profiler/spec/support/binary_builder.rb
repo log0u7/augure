@@ -367,6 +367,49 @@ module ProfilerBinaryBuilder
     build(src, bin, ["-no-pie", "-g"])
   end
 
+  # A custom input filter: copies stdin into a stack buffer but STOPS at
+  # any byte of a known reject set (the transforming/rejecting bytes an
+  # observation must find exactly). The set is exposed for the spec.
+  FILTER_REJECTS = [0x00, 0x0a, 0x2f, 0x3b, 0x7f, 0x80, 0xfe].freeze
+
+  def byte_filter(dir = Dir.mktmpdir("augure_filter"))
+    src = File.join(dir, "byte_filter.c")
+    set = FILTER_REJECTS.map { |b| format("0x%02x", b) }.join(", ")
+    File.write(src, <<~C)
+      #include <unistd.h>
+      static const unsigned char rejects[] = { #{set} };
+      static unsigned char in[512]; /* raw input stays OFF the stack: only the filtered copy lands there */
+      __attribute__((noinline)) void vuln(void) {
+        volatile unsigned char buf[256];
+        long n = read(0, in, sizeof(in));
+        long o = 0;
+        for (long i = 0; i < n && o < (long) sizeof(buf); i++) {
+          int bad = 0;
+          for (unsigned k = 0; k < sizeof(rejects); k++) if (in[i] == rejects[k]) bad = 1;
+          if (bad) break;
+          buf[o++] = in[i];
+        }
+      }
+      int main(void) { vuln(); return 0; }
+    C
+    bin = File.join(dir, "byte_filter")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  # fgets into a 16-byte buffer: a LENGTH cap (not a bad byte). The probe
+  # run stops at 15 bytes whatever its content: the sweep must not blame
+  # an innocent byte for the cap.
+  def capped_input(dir = Dir.mktmpdir("augure_cap"))
+    src = File.join(dir, "capped.c")
+    File.write(src, <<~C)
+      #include <stdio.h>
+      __attribute__((noinline)) void vuln(void) { char buf[16]; fgets(buf, sizeof(buf), stdin); }
+      int main(void) { vuln(); return 0; }
+    C
+    bin = File.join(dir, "capped")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
   # --- crash-class fixtures (V4) -------------------------------------
   # Each one really commits the named memory error when fed the matching
   # input, so the tracer / the C runtime observes it for real. The

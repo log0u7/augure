@@ -143,24 +143,101 @@ module AugureProfiler
     end
 
     # Goal 3a: input-channel constraints. The accepted length observed by
-    # running the sink and measuring what landed, and the bytes that
-    # truncate the input path (a candidate byte that shortens the
-    # accepted run is a transforming/rejecting byte - gets stops at a
-    # newline, scanf("%s") at whitespace, strcpy at a NUL).
+    # running the sink and measuring what landed, and EVERY byte value
+    # that truncates or transforms the input path (gets stops at a
+    # newline, scanf("%s") at whitespace, strcpy at a NUL, a custom
+    # filter at whatever it rejects).
+    #
+    # Probe strategy (D2). Each probe run costs one debugger session
+    # (0.05-0.5s), so 256 solo runs would be slow. Instead the sweep is
+    # observation-driven and batched:
+    #   1. the candidates go into chunks of +chunk+ bytes (default 24, so
+    #      the probe stays the base probe's size: a small buffer is not
+    #      overflowed), each chunk behind an 8-byte marker;
+    #   2. one run per chunk: the accepted run is the matching prefix of
+    #      the probe, so a run that stops short names the FIRST byte that
+    #      did not land (position = run - marker). A run that covers the
+    #      whole probe clears the entire chunk in one shot;
+    #   3. a named byte is CONFIRMED in isolation (marker + byte + marker,
+    #      the original criterion) before it is recorded: a LENGTH cap
+    #      (fgets(buf, 16)) also stops a run, and must not be pinned on an
+    #      innocent byte. An unconfirmed stop falls back to testing the
+    #      rest of the chunk byte by byte;
+    #   4. a confirmed byte is recorded and the chunk resumes AFTER it, so
+    #      every later bad byte is still found.
+    # Cost: ceil(255/24) = 11 runs for a clean channel, +2 per bad byte
+    # (the re-probe of the chunk's tail and the confirmation). 0x41 (the
+    # marker byte) is tested alone behind a different marker. An
+    # input cap measured by the base probe shrinks the chunk to fit under
+    # it. An unmeasurable run (nil: the sink never returned to the breakpoint, or
+    # the marker itself did not land) records NOTHING for that chunk.
+    BADCHAR_MARKER = ("A" * 8).b
+    BADCHAR_ALT_MARKER = ("B" * 8).b
+    BADCHAR_CHUNK = 24
+
     def observe_channel(trail, binary, probe: ("A" * 32).b,
-      bad_candidates: [0x00, 0x0a, 0x20, 0xff])
+      bad_candidates: (0..255).to_a, chunk: BADCHAR_CHUNK)
       return unless backend(binary) == :metasm
 
-      accepted = MetasmTrace.accepted_length(binary, probe)
+      entry = MetasmTrace.entry_point(binary) # once: it re-reads the binary
+      accepted = MetasmTrace.accepted_length(binary, probe, enter: entry)
       trail.observed("input_max_len", accepted) if accepted&.positive?
 
-      bad_candidates.each do |byte|
-        marker = ("A" * 8).b
-        candidate = marker + byte.chr.b + marker
-        run = MetasmTrace.accepted_length(binary, candidate)
-        # the candidate truncated the run before its own position
-        trail.observed("input_badchar", byte) if run && run < candidate.bytesize && run <= marker.bytesize
+      # a measured cap (fewer bytes accepted than the probe offered) bounds
+      # the chunk: bytes past it could never land and would be blamed on
+      # the chunk's first byte. A cap inside the marker is unmeasurable.
+      if accepted && accepted < probe.bytesize
+        return if accepted <= BADCHAR_MARKER.bytesize
+
+        chunk = [chunk, accepted - BADCHAR_MARKER.bytesize].min
       end
+
+      sweep_badchars(binary, bad_candidates, entry, chunk).each do |byte|
+        trail.observed("input_badchar", byte)
+      end
+    end
+
+    # The sorted byte values of +candidates+ that truncate/transform the
+    # input path (see the strategy above).
+    def sweep_badchars(binary, candidates, entry, chunk)
+      marker_byte = BADCHAR_MARKER.getbyte(0)
+      pool = candidates.uniq
+      found = []
+      pool.reject { |b| b == marker_byte }.each_slice(chunk) do |slice|
+        found.concat(bad_in_chunk(binary, slice, entry, BADCHAR_MARKER))
+      end
+      found << marker_byte if pool.include?(marker_byte) && truncates?(binary, marker_byte, entry, BADCHAR_ALT_MARKER)
+      found.sort
+    end
+
+    def bad_in_chunk(binary, bytes, entry, marker)
+      found = []
+      remaining = bytes.dup
+      until remaining.empty?
+        probe = marker + remaining.pack("C*")
+        run = MetasmTrace.accepted_length(binary, probe, enter: entry)
+        return found if run.nil? || run < marker.bytesize # unmeasurable: claim nothing
+        return found if run >= probe.bytesize             # the whole tail landed
+
+        at = run - marker.bytesize
+        unless truncates?(binary, remaining[at], entry, marker)
+          # the stop is not this byte's doing (a length cap, context):
+          # test the tail one byte at a time instead of guessing
+          return found + remaining[at..].select { |b| truncates?(binary, b, entry, marker) }
+        end
+
+        found << remaining[at]
+        remaining = remaining[(at + 1)..]
+      end
+      found
+    end
+
+    # The original single-byte criterion: the byte, between two markers,
+    # shortened the accepted run to at or before its own position.
+    def truncates?(binary, byte, entry, marker)
+      candidate = marker + byte.chr.b + marker
+      run = MetasmTrace.accepted_length(binary, candidate, enter: entry)
+      !run.nil? && run < candidate.bytesize && run <= marker.bytesize
     end
 
     # Goal 3b: leak provenance. Each pointer the program printed, tagged

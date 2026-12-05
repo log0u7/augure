@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- profiler: `ObservedFacts.observe_channel` sweeps ALL 256 byte values
+  (was 4 fixed candidates) and records every truncating/transforming
+  byte as an observed `input_badchar`. Batched probes (24-byte chunks
+  behind a marker, first-failing-byte located by the accepted run,
+  confirmed in isolation, input caps bound the chunk): ~11 runs for a
+  clean channel, +2 per bad byte. Specs on `scanf("%s")` (exactly
+  `\t\n\v\f\r` and space), a custom filter with a known reject set, and a
+  length-capped input (no byte blamed).
 - facts: `libc_offset(symbol, glibc_minor, offset)`, a closed-schema fact
   carrying a libc symbol offset from an external libc database, read
   with `glibc_minor`. Generic libc symbol vocabulary, bounded offset,
