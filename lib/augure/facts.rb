@@ -12,7 +12,7 @@ module Augure
     SCHEMA = {
       "nx" => 1, "pie" => 1, "canary" => 1, "relro" => 1,
       "plt" => 1, "gadget" => 2, "vuln_hint" => 1, "vuln" => 1,
-      "target_function" => 1, "libc_present" => 1, "allocator" => 1,
+      "target_function" => 1, "app_objective" => 1, "libc_present" => 1, "allocator" => 1,
       "glibc_minor" => 1, "return_addr_filtered" => 1,
       "got_overwrite_target" => 1, "function_pointer_on_heap" => 1,
       "seccomp" => 1, "shellcode_input" => 1, "sigreturn_frame" => 1,
@@ -83,6 +83,7 @@ module Augure
     VALUE_DOMAINS = {
       "nx" => %w[true false], "pie" => %w[true false], "canary" => %w[true false],
       "relro" => %w[none partial full], "target_function" => %w[true false],
+      "app_objective" => %w[true false],
       "libc_present" => %w[true false], "function_pointer_on_heap" => %w[true false],
       "got_overwrite_target" => %w[true false], "seccomp" => %w[true false],
       "shellcode_input" => %w[true false], "sigreturn_frame" => %w[true false],

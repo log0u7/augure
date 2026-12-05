@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- profiler (V2): a SANITIZER observation backend (`AugureProfiler::Sanitizer`).
+  Given the target's source (or a pre-built `-fsanitize` binary) it builds
+  with `-fsanitize=address,undefined`, runs the crashing input and parses
+  the report into `vuln(CLASS)` facts with a new `:sanitizer` provenance
+  (measured, kept distinct from the debugger's `:observed`, never
+  `:verified` by itself). ASan heap overflow WRITE -> `heap_overflow` +
+  `oob_write`, READ -> `oob_read`; stack/global overflow -> `oob_write` /
+  `oob_read` by access (never `sof`: that needs the tracer's proven
+  return-slot write); `heap-use-after-free` -> `uaf`; double-free ->
+  `double_free`; UBSan signed overflow/shift/negation -> `int_overflow`; a
+  one-byte WRITE exactly past the object -> `off_by_one`. Wired as an
+  optional `source:` on `ObservedFacts.triage_crash` and
+  `Profiler#profile`. Without source or a compiler it records nothing;
+  source that does not compile raises. Gaps: MemorySanitizer (`uninit`)
+  needs clang, absent here, so `uninit` is never claimed; `off_by_one` is
+  candidate-grade because ASan stops at the first bad access, so a longer
+  byte-wise overflow reads the same.
+- profiler (V5): the static sink scan now also emits `sink(NAME)` facts
+  (closed schema, arity 1, generic libc names only) for `vsprintf`,
+  `memcpy`/`memmove` with a runtime length, a non-literal format in the
+  `printf` family, and the heap indicators `malloc`/`calloc`/`realloc`/
+  `free`. A static sink is a candidate observation tagged `:static`: no
+  `vuln(...)` is ever synthesized from it, and the NUL-terminated copies
+  stay with the frame read so a candidate imposes no `nul_free`
+  constraint.
+- profiler (V5): bounded-but-misusable sinks. `snprintf`/`vsnprintf` with a
+  runtime size (or a non-literal format) and `strncat` with a runtime count
+  emit `sink(NAME)` (labels `sized_format`/`sized_append`); a constant size
+  or count with a literal format is not a candidate. Still `:static`
+  candidates, never a `vuln(...)`.
 - decision rate (A1): `Augure::DecisionRate`, `tools/decision_rate.rb` and
   `augure-benchmark --rate` measure the correct-decision rate on the
   external documented corpus (top-1, top-3, documented technique applicable,
@@ -74,11 +104,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - rules: `fam_chain_target_plt` matched its PLT destinations as unanchored
-  substrings, so any import containing `system` (`filesystem_init`) or
-  `ret2win` counted as a chain terminus and made `rop` applicable from a
-  lone pop gadget. The names are now anchored (`^system$`, `^print_file$`,
-  `^ret2win$`, and the `callme_` / `foothold` prefixes). No corpus verdict
-  moves (33/33).
+  substrings, so any import merely containing `system` (`filesystem_init`)
+  counted as a chain terminus and made `rop` applicable from a lone pop
+  gadget. The rule now matches only anchored libc code-exec sinks
+  (`^system$`, the `exec` family); application objectives are recognised
+  through the generic `app_objective` fact (see Changed), not by name. No
+  corpus verdict moves (33/33).
 
 ### Changed
 
@@ -119,6 +150,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `arithmetic-only` (trivially satisfiable, solver not consulted). New
   pure `Constraints.label`, `.symbolic?`, `.trivially_satisfiable?`.
   CONTRACT-constraints.md section 4 rules 4-5 (Lictor must mirror).
+- engine: the ROP chain terminus is provenance-agnostic. No rule keys on a
+  challenge's objective-function names any more. `fam_chain_target_plt`
+  keeps only the generic libc code-exec sinks (`system`, the `exec`
+  family - general truths), and a new `fam_chain_target_app_objective`
+  recognises an application-defined callable through the generic
+  `app_objective` fact. The profiler emits `app_objective("true")` for any
+  PLT import that resolves outside the standard C library, so a private
+  target's objective fires the same path as a public challenge's. Corpus
+  entries that import a non-libc objective carry the fact (what a real
+  profile emits); 33/33 preserved. The held-out guard's external-corpus
+  allowlist shrinks from seven names to one (a single worked build
+  example), since no rule keys on those names. The profiler's heuristic is
+  deliberately broad (a name-set of libc/loader symbols; anything else
+  imported counts), so an import from another standard library also sets
+  the fact; the decision layer treats the resulting `rop` as a ranked
+  candidate, never a forced verdict.
+- packs: removed the `callme` technique pack - the only challenge-typed
+  pack (its rule fired solely on one challenge's three imported functions).
+  The generic `rop` technique already covers the multi-argument PLT-call
+  chain it described; the callme entry stays in the external corpus as
+  documented ground truth. 33/33 preserved.
 
 ### Added
 

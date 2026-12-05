@@ -12,6 +12,9 @@ module AugureProfiler
   #   :observed   - seen at runtime under the debugger (a watchpoint
   #                 fired, the loader mapped a region, the sink consumed
   #                 N bytes). A live run showed it.
+  #   :sanitizer  - a compiler sanitizer (ASan/UBSan) report named the
+  #                 fault on a build the caller supplied. A tool
+  #                 observation, kept distinct from the debugger's.
   #   :suggested  - supplied by an external source (the operator, an
   #                 LLM). A claim, not a measurement.
   #
@@ -37,6 +40,7 @@ module AugureProfiler
   module Provenance
     STATIC = :static
     OBSERVED = :observed
+    SANITIZER = :sanitizer
     SUGGESTED = :suggested
     VERIFIED = :verified # derived (static AND observed), never stored
 
@@ -46,6 +50,7 @@ module AugureProfiler
     FACTS_SOURCE = {
       STATIC => :measured,
       OBSERVED => :measured,
+      SANITIZER => :measured,
       SUGGESTED => :suggested
     }.freeze
 
@@ -83,6 +88,8 @@ module AugureProfiler
 
       def observed(name, *args) = record(OBSERVED, name, *args)
 
+      def sanitizer(name, *args) = record(SANITIZER, name, *args)
+
       def suggested(name, *args) = record(SUGGESTED, name, *args)
 
       # The provenance classes of a fact, with :verified derived when a
@@ -100,6 +107,10 @@ module AugureProfiler
 
       def observed?(name, *args)
         @prov[[name, args]].include?(OBSERVED)
+      end
+
+      def sanitizer?(name, *args)
+        @prov[[name, args]].include?(SANITIZER)
       end
 
       # The facts file (what the engine reads) followed by an auditable

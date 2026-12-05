@@ -146,6 +146,29 @@ module ProfilerBinaryBuilder
     bin
   end
 
+  # A binary that CALLS a function exported by a companion library, a
+  # name that is neither libc nor win/flag-shaped: an application-
+  # defined callable objective (an import resolving outside libc).
+  def importing_app_function(dir = Dir.mktmpdir("augure_appobj"))
+    lib_src = File.join(dir, "libapp.c")
+    File.write(lib_src, "int compute_token(int x) { return x + 1; }\n")
+    lib = File.join(dir, "libapp.so")
+    _o, e, s = Open3.capture3("gcc", lib_src, "-shared", "-fPIC", "-o", lib)
+    raise "lib build failed: #{e}" unless s.success?
+
+    src = File.join(dir, "caller.c")
+    File.write(src, <<~C)
+      extern int compute_token(int);
+      int main(int argc, char **argv) { return compute_token(argc); }
+    C
+    bin = File.join(dir, "caller")
+    _o, e, s = Open3.capture3("gcc", src, "-L" + dir, "-lapp", "-o", bin,
+      "-fno-stack-protector", "-no-pie", "-O0", "-Wl,-rpath," + dir)
+    raise "build failed: #{e}" unless s.success?
+
+    bin
+  end
+
   # The companion-library shape: a .so that IMPORTS the win function
   # (its PLT stub carries the win name at a stub address). The win
   # symbol heuristic must not mistake the stub for a callable target:
@@ -676,6 +699,15 @@ module ProfilerBinaryBuilder
     C
   end
 
+  # calloc and realloc (the free-less heap indicators).
+  def sink_heap_resize(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_heap_resize", <<~C, dir)
+      void *calloc(unsigned long, unsigned long);
+      void *realloc(void *, unsigned long);
+      int main(int argc, char **argv) { char *p = calloc(argc, 16); p = realloc(p, 64); return p != 0; }
+    C
+  end
+
   # printf with a format that is NOT a literal (an argument).
   def sink_printf_nonliteral(dir = Dir.mktmpdir("augure_sink"))
     sink_program("sink_printf_nl", <<~C, dir)
@@ -701,12 +733,195 @@ module ProfilerBinaryBuilder
     C
   end
 
+  # snprintf: bounded, but the bound can be a runtime value or the
+  # format an argument. The control has a constant size and a literal.
+  def sink_snprintf_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_snprintf_var", <<~C, dir)
+      int snprintf(char *, unsigned long, const char *, ...);
+      char g[64];
+      int main(int argc, char **argv) { return snprintf(g, (unsigned long) argc * 100, "%s", argv[0]); }
+    C
+  end
+
+  def sink_snprintf_nonliteral(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_snprintf_nl", <<~C, dir)
+      int snprintf(char *, unsigned long, const char *, ...);
+      char g[64];
+      int main(int argc, char **argv) { return snprintf(g, 64, argv[1]); }
+    C
+  end
+
+  def sink_snprintf_safe(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_snprintf_safe", <<~C, dir)
+      int snprintf(char *, unsigned long, const char *, ...);
+      char g[64];
+      int main(int argc, char **argv) { return snprintf(g, 64, "%s", argv[0]); }
+    C
+  end
+
+  def sink_vsnprintf_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_vsnprintf_var", <<~C, dir)
+      #include <stdarg.h>
+      int vsnprintf(char *, unsigned long, const char *, va_list);
+      char g[64];
+      int wrap(unsigned long n, const char *x, ...) { va_list a; va_start(a, x); int r = vsnprintf(g, n, "%s", a); va_end(a); return r; }
+      int main(int argc, char **argv) { return wrap((unsigned long) argc * 100, "x", argv[0]); }
+    C
+  end
+
+  def sink_vsnprintf_safe(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_vsnprintf_safe", <<~C, dir)
+      #include <stdarg.h>
+      int vsnprintf(char *, unsigned long, const char *, va_list);
+      char g[64];
+      int wrap(const char *x, ...) { va_list a; va_start(a, x); int r = vsnprintf(g, 64, "%s", a); va_end(a); return r; }
+      int main(int argc, char **argv) { return wrap("x", argv[0]); }
+    C
+  end
+
+  # strncat with a runtime vs a constant count.
+  def sink_strncat_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_strncat_var", <<~C, dir)
+      char *strncat(char *, const char *, unsigned long);
+      char g[64]; char h[512];
+      int main(int argc, char **argv) { strncat(g, h, (unsigned long) argc * 100); return 0; }
+    C
+  end
+
+  def sink_strncat_constant(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_strncat_const", <<~C, dir)
+      char *strncat(char *, const char *, unsigned long);
+      char g[64]; char h[512];
+      int main(void) { strncat(g, h, 16); return 0; }
+    C
+  end
+
   # the control: no dangerous call at all.
   def sink_none(dir = Dir.mktmpdir("augure_sink"))
     sink_program("sink_none", <<~C, dir)
       int puts(const char *);
       int main(void) { return puts("hello"); }
     C
+  end
+
+  # --- sanitizer fixtures (V2) ---------------------------------------
+  # Synthetic C SOURCES (the sanitizer backend needs the source: it
+  # builds its own -fsanitize binary). Each reads one integer from stdin;
+  # a benign value runs clean, the trigger value hits exactly one bug.
+
+  SANITIZER_SOURCES = {
+    # memset past a malloc(8) object: a heap WRITE of 32 bytes.
+    heap_write: <<~C,
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        memset(p, 'A', n);
+        free(p);
+        return 0;
+      }
+    C
+    # one byte store at p[n]: n == 8 is exactly one byte past the object.
+    heap_off_by_one: <<~C,
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        p[n] = 1;
+        free(p);
+        return 0;
+      }
+    C
+    # a heap READ well inside the redzone, not adjacent to the object.
+    heap_read: <<~C,
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        volatile char c = p[n];
+        (void)c;
+        free(p);
+        return 0;
+      }
+    C
+    stack_write: <<~C,
+      #include <string.h>
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char buf[8];
+        memset(buf, 'A', n);
+        return buf[0] == 0;
+      }
+    C
+    global_write: <<~C,
+      #include <string.h>
+      #include <stdlib.h>
+      char table[8];
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        memset(table, 'A', n);
+        return table[0] == 0;
+      }
+    C
+    use_after_free: <<~C,
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        free(p);
+        if (n) p[0] = 1;
+        return 0;
+      }
+    C
+    double_free: <<~C,
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        free(p);
+        if (n) free(p);
+        return 0;
+      }
+    C
+    # UBSan: signed addition past INT_MAX.
+    signed_overflow: <<~C,
+      #include <limits.h>
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        volatile int n = atoi(line);
+        volatile int x = INT_MAX;
+        x = x + n;
+        return x == 0;
+      }
+    C
+    clean: <<~C
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        char *p = malloc(64);
+        memset(p, 'A', 8);
+        free(p);
+        return 0;
+      }
+    C
+  }.freeze
+
+  # Write one sanitizer fixture's source into +dir+; returns the path.
+  def sanitizer_source(name, dir = Dir.mktmpdir("augure_san"))
+    path = File.join(dir, "#{name}.c")
+    File.write(path, "#include <unistd.h>\n" + SANITIZER_SOURCES.fetch(name))
+    path
   end
 
   def build(src, bin, extra)

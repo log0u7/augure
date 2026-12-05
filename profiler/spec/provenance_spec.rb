@@ -18,6 +18,14 @@ RSpec.describe AugureProfiler::Provenance::Trail do
     expect(trail.facts.measured?("leak_region", "libc")).to be true
   end
 
+  it "tags a sanitizer fact :sanitizer, measured, and never :verified on its own" do
+    trail.sanitizer("vuln", "uaf")
+    expect(trail.provenance_of("vuln", "uaf")).to eq([:sanitizer])
+    expect(trail.facts.measured?("vuln", "uaf")).to be true
+    expect(trail.verified?("vuln", "uaf")).to be false
+    expect(trail.to_s).to include('// prov vuln("uaf") = sanitizer')
+  end
+
   it "derives :verified when a static read and a live observation agree" do
     trail.static("vuln", "sof")
     trail.observed("vuln", "sof")

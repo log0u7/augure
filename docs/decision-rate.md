@@ -5,7 +5,7 @@
 
 Augure's correct-decision rate on the documented external corpus
 (`lib/augure/ctf_corpus.json`: 33 entries from ROP Emporium,
-Protostar, pwnable and Phoenix). Corpus sha256 `ad02e955a0200b07`; sampled
+Protostar, pwnable and Phoenix). Corpus sha256 `bbec0a7b2ed6b980`; sampled
 selection over seeds 1 to 20 (20 draws per entry).
 
 ## Read this first

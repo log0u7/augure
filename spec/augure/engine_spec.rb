@@ -102,10 +102,9 @@ RSpec.describe Augure::Engine do
     it "does not fire fmtstr_write from a suggested-only vuln plus a weak signal" do
       # P3 gate: a suggested vuln("fmtstr") cannot fire fmtstr techniques on
       # the strength of a coincidental measured printf in the binary - the
-      # menu/banner printf exists in nearly every lab target, and the bogus
-      # suggested vuln flipped the routing away from the correct static rule
-      # (bench dead zones: ret2libc-001, srop-001, uaf_heap-001, callme-002).
-      # The strong signal is fmtstr_read: the profiler only measures it when
+      # menu/banner printf exists in nearly every lab target, and a bogus
+      # suggested vuln would flip the routing away from the correct static
+      # rule. The strong signal is fmtstr_read: the profiler only measures it when
       # user input actually reaches a printf-family format argument.
       f = facts_for("vuln(\"sof\").\nplt(\"printf\").\ngadget(\"pop_rdi_ret\", 1).\n")
       f.merge_suggested("vuln(\"fmtstr\").\n")

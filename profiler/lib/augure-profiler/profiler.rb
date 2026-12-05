@@ -37,6 +37,24 @@ module AugureProfiler
     # sprintf stays (unbounded by design).
     UNSAFE_SYMBOLS = %w[gets strcpy strcat sprintf scanf].freeze
 
+    # Standard C library / loader runtime imports. A PLT import outside
+    # this set (and not a compiler/loader-support `_`-prefixed name) is
+    # an application-defined callable objective.
+    LIBC_RUNTIME_SYMBOLS = Set.new(%w[
+      puts printf fprintf sprintf snprintf scanf __isoc99_scanf
+      __isoc99_sscanf sscanf read write open openat close lseek malloc
+      free calloc realloc memcpy memmove memset strcpy strncpy strcat
+      strncat strcmp strncmp strlen strchr strstr gets fgets fputs
+      putchar getchar atoi atol exit _exit abort setvbuf setbuf fflush
+      perror alarm signal sigaction mmap munmap mprotect fork wait
+      waitpid sleep usleep nanosleep rand srand time srandom random
+      getenv setenv system execve execv execvp execvpe execl execlp
+      execle __libc_start_main __stack_chk_fail __cxa_finalize
+      __cxa_atexit __gmon_start__ __errno_location
+      _ITM_registerTMCloneTable _ITM_deregisterTMCloneTable setcontext
+      getcontext makecontext swapcontext
+    ]).freeze
+
     ET_DYN = "DYN"
 
     def initialize(path)
@@ -61,19 +79,21 @@ module AugureProfiler
     # debugger enriches the trail with :observed facts - leak regions,
     # input-channel constraints, and a fuzzer-found crash qualified into
     # vuln("sof") (which corroborates the static read into :verified).
+    # With source: (the target's C source) a crash_input is also run on a
+    # -fsanitize build and its report recorded as :sanitizer facts.
     # #facts stays the plain static store for the existing callers; this
     # is the path that carries provenance.
     #
     # @return [Provenance::Trail] #facts is the engine-ready store,
     #   #to_s carries the auditable provenance trail.
-    def profile(dynamic: false, crash_input: nil, fuzz: false)
+    def profile(dynamic: false, crash_input: nil, fuzz: false, source: nil)
       trail = Provenance::Trail.from_static(facts)
       return trail unless dynamic
 
       ObservedFacts.observe_leaks(trail, @path)
       ObservedFacts.observe_channel(trail, @path)
       if crash_input
-        ObservedFacts.triage_crash(trail, @path, crash_input)
+        ObservedFacts.triage_crash(trail, @path, crash_input, source: source)
       elsif fuzz
         ObservedFacts.discover_and_qualify(trail, @path)
       end
@@ -110,6 +130,7 @@ module AugureProfiler
     # dynamic triage corroborates it into a vuln(...).
     def emit_sink_hints(facts)
       SinkScan.labels(@path).each { |label| facts.add("vuln_hint", "static_sink:#{label}") }
+      SinkScan.sink_names(@path).each { |name| facts.add("sink", name) unless facts.rel("sink")&.flatten&.include?(name) }
     end
 
     # C4: the seccomp control call READ off the call site (SeccompScan),
@@ -191,6 +212,7 @@ module AugureProfiler
       @elf.symbols.each do |sym|
         facts.add("plt", sym.name) if plt_symbol?(sym)
       end
+      emit_app_objective(facts)
       emit_plt_addresses(facts)
       emit_sym_addresses(facts)
       names.each do |n|
@@ -312,6 +334,19 @@ module AugureProfiler
 
     def arch_index
       (@elf.header.e_class.to_s == "64") ? 0 : 1
+    end
+
+    # The decision core must break a binary regardless of provenance.
+    # Recognizing a callable objective by a generic property (a PLT
+    # import that resolves outside the standard C library) rather than
+    # by name is what makes it work on an unseen private target as well
+    # as a public challenge. Static-layer fact, emitted at most once.
+    def emit_app_objective(facts)
+      objective = @elf.symbols.any? do |sym|
+        plt_symbol?(sym) && !sym.name.start_with?("_") &&
+          !LIBC_RUNTIME_SYMBOLS.include?(sym.name)
+      end
+      facts.add("app_objective", "true") if objective
     end
 
     def plt_symbol?(sym)

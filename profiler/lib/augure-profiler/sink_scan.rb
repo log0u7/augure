@@ -21,13 +21,16 @@ module AugureProfiler
     # any vuln.
     LABELS = %w[
       unbounded_copy sized_copy sized_copy_const fd_read fd_read_const
-      heap_alloc heap_free format_nonliteral
+      heap_alloc heap_free format_nonliteral sized_format sized_append
     ].freeze
 
     # function => [kind, argument index of the length/format]
     UNBOUNDED = %w[gets strcat sprintf vsprintf].freeze
     SIZED = %w[memcpy memmove].freeze
     FD_READ = %w[read].freeze
+    # bounded by a length argument that can still be a runtime value
+    SIZED_APPEND = %w[strncat].freeze
+    SIZED_FORMAT = %w[snprintf vsnprintf].freeze
     HEAP_ALLOC = %w[malloc calloc realloc].freeze
     HEAP_FREE = %w[free].freeze
     # the format argument's position in each printf-family function
@@ -35,6 +38,17 @@ module AugureProfiler
       "printf" => 0, "vprintf" => 0, "fprintf" => 1, "vfprintf" => 1,
       "dprintf" => 1, "syslog" => 1, "snprintf" => 2, "vsnprintf" => 2
     }.freeze
+
+    # The functions whose candidate call sites become sink(NAME) facts
+    # (the closed schema's arity-1 string, generic libc names only). The
+    # NUL-terminated copies (strcpy/strcat/stpcpy/sprintf) are left out
+    # on purpose: the engine turns sink(<those>) into a nul_free build
+    # constraint, which a candidate that may not sit on the input path
+    # must not impose - they stay with the frame read.
+    SINK_FACTS = %w[
+      vsprintf strncat memcpy memmove malloc calloc realloc free
+      printf vprintf fprintf vfprintf dprintf syslog snprintf vsnprintf
+    ].freeze
 
     # System V argument registers, by position, with their sub-register
     # names (a mov to esi/dil/... sets the same argument).
@@ -52,7 +66,7 @@ module AugureProfiler
 
     module_function
 
-    WATCHED = (UNBOUNDED + SIZED + FD_READ + HEAP_ALLOC + HEAP_FREE + FORMAT_ARG.keys).freeze
+    WATCHED = (UNBOUNDED + SIZED + SIZED_APPEND + FD_READ + HEAP_ALLOC + HEAP_FREE + FORMAT_ARG.keys).freeze
 
     # [{function:, label:, site:}] for every watched call site, in
     # address order. Empty when the binary has no PLT, is not x86-64, or
@@ -84,6 +98,15 @@ module AugureProfiler
       []
     end
 
+    # The distinct libc function names to emit as sink(NAME): the call
+    # sites whose classification made them a candidate, restricted to
+    # SINK_FACTS. A candidate observation, never a vuln.
+    def sink_names(path)
+      # a constant length is the bounded call, not a candidate
+      scan(path).reject { |s| s[:label] == "sized_copy_const" }
+        .map { |s| s[:function] }.uniq.select { |f| SINK_FACTS.include?(f) }.sort
+    end
+
     # The distinct labels of a binary, in LABELS order.
     def labels(path)
       found = scan(path).map { |s| s[:label] }
@@ -97,6 +120,14 @@ module AugureProfiler
       when *HEAP_FREE then "heap_free"
       when *SIZED
         constant_arg?(instrs, 2) ? "sized_copy_const" : "sized_copy"
+      when *SIZED_APPEND
+        constant_arg?(instrs, 2) ? nil : "sized_append"
+      when *SIZED_FORMAT
+        # a non-literal format is the stronger candidate; else the size
+        # (argument 1) is a candidate unless it is an immediate
+        return "format_nonliteral" if instrs && !literal_arg?(instrs, FORMAT_ARG.fetch(function))
+
+        constant_arg?(instrs, 1) ? nil : "sized_format"
       when *FD_READ
         constant_arg?(instrs, 2) ? "fd_read_const" : "fd_read"
       else
