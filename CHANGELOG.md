@@ -53,6 +53,12 @@ aimed lab-specific symbols).
 
 ### Added
 
+- **Technique class vs buildable attempt**: `class_ranking` (which
+  technique class applies, independent of buildability) and
+  `buildable_ranking` (restricted to candidates with a usable layout and
+  no violated constraint) are official, always-present decision fields,
+  documented in the reference; `analyze` prints both. `ranking` is
+  unchanged, so the corpus contract is untouched.
 - **Generic writable anchor** in the build slot vocabulary: an `anchor`
   slot (and `anchor:ROLE` chain refs) names a writable scratch region by
   role from a closed set (`bss`, `data`, `writable_scratch`), never by an

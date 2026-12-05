@@ -280,9 +280,9 @@ arithmetic path can agree with a solver, but it is reported
 
 - `.analyze(facts:, seed: nil, priors: nil, buffer_size: 256,
   packs: nil, plan: true, buildable: nil, solver: nil) -> {applicable:,
-  verified:, ranking:, selected:, plan:, explain:}` (+ `build_constraints:`
-  when the facts impose one, + `buildability:` and `class_ranking:` - the
-  pure prior-mean order - when `buildable:` is given) -
+  verified:, ranking:, class_ranking:, buildable_ranking:, candidates:,
+  selected:, plan:, explain:}` (+ `build_constraints:` when the facts
+  impose one, + `buildability:` when `buildable:` is given) -
   `packs:` merges technique packs (rules, priors, MCTS transitions);
   `plan: false` skips the MCTS search (the corpus guard uses it);
   `buildable:` lists the techniques the consumer can assemble;
@@ -292,6 +292,35 @@ arithmetic path can agree with a solver, but it is reported
   `verified[tech]` is `{status:, checks:}` where each check is
   `{kind:, status:, feasible:}` (the registry above); `status` stays
   `:sat`/`:unsat` (the candidate gate), `:unsat` when a check refutes.
+
+### Decision shape: class vs buildable, and candidates
+
+Two officially named rankings are ALWAYS present (no flag needed):
+
+- `class_ranking` - which technique CLASS applies: the pure prior-mean
+  order over `applicable`, independent of whether a payload can be
+  built. This is what the external corpus measures.
+- `buildable_ranking` - the techniques with a usable build layout (the
+  consumer's `buildable:` list plus loaded pack `build:` sections) and
+  no declared property violating a constraint, in ranking-policy
+  order. Without `buildable:` only pack layouts count.
+
+`ranking` is the legacy single list: equal to `class_ranking` without
+`buildable:`, buildable-first with it. `candidates` lists every
+applicable technique in `ranking` order as
+`{technique:, constraints: [...]}`; `constraints` is the pack's
+declared `build.constraints` merged with the fact-derived ones
+(de-duplicated), each a "Constraint language" object. `build_constraints`
+(the legacy per-fact hash) is kept.
+
+```json
+{ "schema": "augure/decision@1",
+  "class_ranking": ["rop", "got_overwrite"],
+  "buildable_ranking": ["got_overwrite"],
+  "candidates": [
+    {"technique": "got_overwrite",
+     "constraints": [{"kind": "nul_free", "slot": null, "word": null, "width": 8}]}] }
+```
 
 ### Ranking policy
 

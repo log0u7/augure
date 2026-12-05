@@ -52,8 +52,11 @@ module Augure
       # The seed drives the WHOLE draw, selection included: a decision
       # replayed with the same seed must select the same technique.
       bandit = selector(priors: effective_priors, rng: seed ? Random.new(seed) : nil)
-      build = buildable && Buildability.assess(applicable, facts: facts, packs: packs,
-        buildable: buildable.map(&:to_s), constraints: constraints)
+      # The assessment always runs: without a consumer list only pack
+      # layouts count as buildable, which is what buildable_ranking reports.
+      assessment = Buildability.assess(applicable, facts: facts, packs: packs,
+        buildable: Array(buildable).map(&:to_s), constraints: constraints)
+      build = buildable && assessment
       ranking = rank(applicable, bandit, build)
       candidates = verified.select { |_, v| v[:status] == :sat }.keys
       candidates = applicable if candidates.empty?
@@ -75,12 +78,14 @@ module Augure
       decision[:suggest] = suggest_stats if suggest_stats
       decision[:build_constraints] = constraints unless constraints.empty?
       decision[:candidates] = candidates_for(ranking, packs, constraints)
-      if build
-        decision[:buildability] = build
-        # the technique-class answer, before buildability reorders it:
-        # what the external corpus measures (truth = technique class)
-        decision[:class_ranking] = rank(applicable, bandit, nil)
-      end
+      # Two official rankings. class_ranking: which technique CLASS applies
+      # (prior mean, independent of whether a payload can be built; what the
+      # external corpus measures). buildable_ranking: the same order
+      # restricted to techniques with a usable layout and no violated
+      # constraint, buildable-order ties broken as in the ranking policy.
+      decision[:class_ranking] = rank(applicable, bandit, nil)
+      decision[:buildable_ranking] = rank(applicable, bandit, assessment).select { |t| assessment[t][:buildable] }
+      decision[:buildability] = build if build
       decision
     end
 
