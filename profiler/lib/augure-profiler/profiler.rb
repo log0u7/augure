@@ -61,19 +61,21 @@ module AugureProfiler
     # debugger enriches the trail with :observed facts - leak regions,
     # input-channel constraints, and a fuzzer-found crash qualified into
     # vuln("sof") (which corroborates the static read into :verified).
+    # With source: (the target's C source) a crash_input is also run on a
+    # -fsanitize build and its report recorded as :sanitizer facts.
     # #facts stays the plain static store for the existing callers; this
     # is the path that carries provenance.
     #
     # @return [Provenance::Trail] #facts is the engine-ready store,
     #   #to_s carries the auditable provenance trail.
-    def profile(dynamic: false, crash_input: nil, fuzz: false)
+    def profile(dynamic: false, crash_input: nil, fuzz: false, source: nil)
       trail = Provenance::Trail.from_static(facts)
       return trail unless dynamic
 
       ObservedFacts.observe_leaks(trail, @path)
       ObservedFacts.observe_channel(trail, @path)
       if crash_input
-        ObservedFacts.triage_crash(trail, @path, crash_input)
+        ObservedFacts.triage_crash(trail, @path, crash_input, source: source)
       elsif fuzz
         ObservedFacts.discover_and_qualify(trail, @path)
       end

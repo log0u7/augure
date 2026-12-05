@@ -781,6 +781,126 @@ module ProfilerBinaryBuilder
     C
   end
 
+  # --- sanitizer fixtures (V2) ---------------------------------------
+  # Synthetic C SOURCES (the sanitizer backend needs the source: it
+  # builds its own -fsanitize binary). Each reads one integer from stdin;
+  # a benign value runs clean, the trigger value hits exactly one bug.
+
+  SANITIZER_SOURCES = {
+    # memset past a malloc(8) object: a heap WRITE of 32 bytes.
+    heap_write: <<~C,
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        memset(p, 'A', n);
+        free(p);
+        return 0;
+      }
+    C
+    # one byte store at p[n]: n == 8 is exactly one byte past the object.
+    heap_off_by_one: <<~C,
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        p[n] = 1;
+        free(p);
+        return 0;
+      }
+    C
+    # a heap READ well inside the redzone, not adjacent to the object.
+    heap_read: <<~C,
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        volatile char c = p[n];
+        (void)c;
+        free(p);
+        return 0;
+      }
+    C
+    stack_write: <<~C,
+      #include <string.h>
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char buf[8];
+        memset(buf, 'A', n);
+        return buf[0] == 0;
+      }
+    C
+    global_write: <<~C,
+      #include <string.h>
+      #include <stdlib.h>
+      char table[8];
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        memset(table, 'A', n);
+        return table[0] == 0;
+      }
+    C
+    use_after_free: <<~C,
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        free(p);
+        if (n) p[0] = 1;
+        return 0;
+      }
+    C
+    double_free: <<~C,
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        int n = atoi(line);
+        char *p = malloc(8);
+        free(p);
+        if (n) free(p);
+        return 0;
+      }
+    C
+    # UBSan: signed addition past INT_MAX.
+    signed_overflow: <<~C,
+      #include <limits.h>
+      #include <stdlib.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        volatile int n = atoi(line);
+        volatile int x = INT_MAX;
+        x = x + n;
+        return x == 0;
+      }
+    C
+    clean: <<~C
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+        char line[16]; ssize_t r = read(0, line, sizeof line - 1); if (r < 1) return 1; line[r] = 0;
+        char *p = malloc(64);
+        memset(p, 'A', 8);
+        free(p);
+        return 0;
+      }
+    C
+  }.freeze
+
+  # Write one sanitizer fixture's source into +dir+; returns the path.
+  def sanitizer_source(name, dir = Dir.mktmpdir("augure_san"))
+    path = File.join(dir, "#{name}.c")
+    File.write(path, "#include <unistd.h>\n" + SANITIZER_SOURCES.fetch(name))
+    path
+  end
+
   def build(src, bin, extra)
     _out, err, status = Open3.capture3("gcc", src, "-o", bin,
       "-fno-stack-protector", "-O0", *extra)

@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- profiler (V2): a SANITIZER observation backend (`AugureProfiler::Sanitizer`).
+  Given the target's source (or a pre-built `-fsanitize` binary) it builds
+  with `-fsanitize=address,undefined`, runs the crashing input and parses
+  the report into `vuln(CLASS)` facts with a new `:sanitizer` provenance
+  (measured, kept distinct from the debugger's `:observed`, never
+  `:verified` by itself). ASan heap overflow WRITE -> `heap_overflow` +
+  `oob_write`, READ -> `oob_read`; stack/global overflow -> `oob_write` /
+  `oob_read` by access (never `sof`: that needs the tracer's proven
+  return-slot write); `heap-use-after-free` -> `uaf`; double-free ->
+  `double_free`; UBSan signed overflow/shift/negation -> `int_overflow`; a
+  one-byte WRITE exactly past the object -> `off_by_one`. Wired as an
+  optional `source:` on `ObservedFacts.triage_crash` and
+  `Profiler#profile`. Without source or a compiler it records nothing;
+  source that does not compile raises. Gaps: MemorySanitizer (`uninit`)
+  needs clang, absent here, so `uninit` is never claimed; `off_by_one` is
+  candidate-grade because ASan stops at the first bad access, so a longer
+  byte-wise overflow reads the same.
 - profiler (V5): the static sink scan now also emits `sink(NAME)` facts
   (closed schema, arity 1, generic libc names only) for `vsprintf`,
   `memcpy`/`memmove` with a runtime length, a non-literal format in the

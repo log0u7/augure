@@ -105,7 +105,23 @@ module AugureProfiler
     #      established -> heap_overflow / oob_read / oob_write.
     # Anything ambiguous records NOTHING and returns nil: the signal
     # alone never names a class. Returns {vuln:, evidence:, ...} or nil.
-    def triage_crash(trail, binary, crash_input)
+    #
+    # +source+ (optional) adds the sanitizer backend: the target's source
+    # is rebuilt with -fsanitize and the report parsed into :sanitizer
+    # facts. It enriches a classified crash and classifies one the
+    # runtime layers could not (evidence: :sanitizer); no source, no
+    # sanitizer fact.
+    def triage_crash(trail, binary, crash_input, source: nil)
+      result = triage_runtime(trail, binary, crash_input)
+      return result unless source
+
+      finding = Sanitizer.observe(trail, source: source, input: crash_input)
+      return result unless finding
+
+      result || {vuln: finding[:classes].first, evidence: :sanitizer, sanitizer: finding}
+    end
+
+    def triage_runtime(trail, binary, crash_input)
       if (site = qualify_crash(trail, binary, crash_input))
         return {vuln: "sof", evidence: :return_slot_write, site: site}
       end
