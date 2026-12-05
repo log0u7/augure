@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- docs: `docs/review-log.md`, the dated record of manual reviews (the
+  `uaf_twin_a` removal, the `ret2vdso` prior, the allowlist of external
+  corpus names, the #16 to #22 changelog text) with what was checked and
+  what was flagged.
 - solvers: `Augure::Solvers`, a pluggable adapter interface for the SMT
   backend (`#name`, `#available?`, `#solve(smt, timeout:)`), with adapters
   for z3, bitwuzla and cvc5, a generic one for any stdin SMT-LIB binary,
