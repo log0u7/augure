@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- coverage: `Coverage.discrimination` and `augure-benchmark --families`
+  measure, per technique family of the external corpus, where Augure
+  cannot discriminate: silent (no built-in rule), tied / ambiguous
+  (top-1 vs top-2 prior-mean gap under 0.05) and fact-indistinct (the
+  truth has no evidence fact a rival lacks). Measurement only: no verdict,
+  prior or corpus entry changes (33/33 concordance unchanged).
 - conformance: `Augure::Conformance` (`require "augure/conformance"`), a
   second, independent derivation of the honesty claims. It re-derives the
   solver-free verdicts of all six constraint kinds (byte-level via

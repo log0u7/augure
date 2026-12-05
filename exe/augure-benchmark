@@ -10,16 +10,18 @@ require_relative "../lib/augure"
 # per suite, with an explicit exit code gate.
 
 threshold = 1.00
+families = false
 OptionParser.new do |opts|
-  opts.banner = "Usage: augure-benchmark <corpus.json> [--min-top1 N]"
+  opts.banner = "Usage: augure-benchmark <corpus.json> [--min-top1 N] [--families]"
   opts.on("--min-top1 N", Float, "Fail below this top-1 concordance (default 1.00)") { |v| threshold = v }
+  opts.on("--families", "Also print the per-family discrimination coverage (where Augure cannot tell techniques apart)") { families = true }
   opts.on("--version", "Print the version") do
     puts "augure #{Augure::VERSION} (benchmark)"
     exit 0
   end
 end.parse!(ARGV)
 
-path = ARGV.shift or abort("Usage: augure-benchmark <corpus.json> [--min-top1 N]")
+path = ARGV.shift or abort("Usage: augure-benchmark <corpus.json> [--min-top1 N] [--families]")
 corpus = JSON.parse(File.read(path))
 meta_priors = corpus.dig("meta", "priors")
 
@@ -60,6 +62,13 @@ puts
 pct = correct_top1.to_f / n
 puts format("  Top-1 concordance: %d/%d (%.0f%%)", correct_top1, n, pct * 100)
 puts format("  Top-3 concordance: %d/%d (%.0f%%)", correct_top3, n, (correct_top3.to_f / n) * 100)
+
+if families
+  puts
+  puts "  discrimination coverage per technique family (measurement only; no verdict is altered)"
+  entries = corpus["suites"].values.flatten
+  puts Augure::Coverage.render_discrimination(Augure::Coverage.discrimination(entries, priors: meta_priors))
+end
 
 if pct < threshold
   puts format("  BELOW THRESHOLD (%.0f%% < %.0f%%)", pct * 100, threshold * 100)

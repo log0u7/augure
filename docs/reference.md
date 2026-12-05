@@ -543,3 +543,12 @@ honesty claims (an audit tool, never part of a decision):
 `Report` is `{checked:, mismatches: [{subject:, expected:, actual:}], reference:}`
 with `ok?`. It needs no solver; what only a solver can certify (a real
 `proven`/`refuted`) is outside its scope.
+
+### `Augure::Coverage.discrimination`
+
+`discrimination(entries, priors: nil, margin: 0.05) -> {families:, entries:, total:, margin:}`
+measures, per technique family (the entry's documented truth), where the
+decision cannot tell techniques apart: `silent`, `tied`, `ambiguous` and
+`fact_indistinct` counters next to `correct`. `augure-benchmark <corpus>
+--families` prints it as a table. It only measures; it never changes a
+verdict, a prior or a corpus entry.
