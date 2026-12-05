@@ -57,6 +57,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every disagreement by subject. Synthetic shapes only; the rule engine's
   applicable set is an input and a real solver is never run.
 
+### Fixed
+
+- rules: `fam_chain_target_plt` matched its PLT destinations as unanchored
+  substrings, so any import containing `system` (`filesystem_init`) or
+  `ret2win` counted as a chain terminus and made `rop` applicable from a
+  lone pop gadget. The names are now anchored (`^system$`, `^print_file$`,
+  `^ret2win$`, and the `callme_` / `foothold` prefixes). No corpus verdict
+  moves (33/33).
+
 ### Changed
 
 - packaging: the three gems are released in lockstep from one source of

@@ -125,7 +125,7 @@ module Augure
         b.rule :fam_chain_target_plt, %w[has_chain_target true],
           source: "a PLT destination (system, print_file, callme_*, " \
                   "ret2win, foothold) terminates the chain" do |c|
-          c.match "plt", 0, "system|print_file|callme_|ret2win|foothold"
+          c.match "plt", 0, "^system$|^print_file$|^callme_|^ret2win$|^foothold"
         end
         b.rule :enough_from_reg, %w[enough_gadgets true],
           source: "register control alone sustains a ROP chain" do |c|

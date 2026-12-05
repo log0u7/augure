@@ -276,4 +276,22 @@ RSpec.describe "technique rule shapes" do
       expect(flood[:applicable]).not_to include("fmtstr_write", "fmtstr_leak")
     end
   end
+
+  describe "the PLT chain terminus is an import, not a substring" do
+    let(:base) { "nx(\"true\").\nvuln_hint(\"unsafe_func:gets\").\ngadget(\"pop_rdi_ret\", 4198400).\n" }
+
+    it "accepts the documented destinations" do
+      %w[system print_file ret2win callme_one foothold_function].each do |name|
+        decision = Augure::Pipeline.analyze(facts: base + "plt(\"#{name}\").\n", plan: false)
+        expect(decision[:applicable]).to include("rop"), name
+      end
+    end
+
+    it "does not treat an unrelated import that merely contains one of the names as a terminus" do
+      %w[filesystem_init my_ret2win_helper print_file_v2].each do |name|
+        decision = Augure::Pipeline.analyze(facts: base + "plt(\"#{name}\").\n", plan: false)
+        expect(decision[:applicable]).not_to include("rop"), name
+      end
+    end
+  end
 end
