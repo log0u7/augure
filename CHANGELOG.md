@@ -277,15 +277,13 @@ aimed lab-specific symbols).
   suggested-only fact with a `// suggested` marker, and `Facts.parse`
   restores it as the weaker provenance class. Before, the `lictor suggest`
   round-trip re-ingested every LLM proposal as `measured`, opening the
-  fmtstr corroboration gate on facts the profiler never saw (measured on
-  the brainforge srop-001 and ret2libc-001 trails). The marker can only
-  demote, never promote: a hand-edited line cannot open a closed gate.
+  fmtstr corroboration gate on facts the profiler never saw. The marker
+  can only demote, never promote: a hand-edited line cannot open a closed gate.
 
 - The fmtstr corroboration gate: a suggested-only `vuln("fmtstr")` could
   fire fmtstr techniques through the weak `plt("printf")`/`plt("snprintf")`
-  corroboration path, flipping routing away from the correct static rule
-  (measured on the brainforge uaf_heap-001 and ret2libc-001 trails). The
-  four fmtstr rules now corroborate a suggested-only vuln with measured
+  corroboration path, flipping routing away from the correct static rule.
+  The four fmtstr rules now corroborate a suggested-only vuln with measured
   strong signals only: `fmtstr_read`, or an explicit
   `vuln_hint(unsafe_func:printf|sprintf)` from the profiler. Plain
   `plt("printf")` presence is no longer sufficient. Corpus conformance
@@ -296,14 +294,12 @@ aimed lab-specific symbols).
 - The uaf_tcache static route: when the profiler measures malloc + free
   in the PLT and no vuln("heap") fact, the technique is applicable from
   the measured facts alone - previously it required the suggest LLM's
-  vuln("uaf") fact, and its absence left the technique unreachable
-  (0/40 rollouts on the MR6 uaf twins). Corpus entry `pwnable/uaf_twin_a`
-  locks the rule through the pack_verdict guard; the benchmark count
-  moves 33 -> 34 (both frozen at 100% concordance).
+  vuln("uaf") fact, and its absence left the technique unreachable. The
+  rule is tested on synthetic shapes (`spec/augure/uaf_tcache_spec.rb`);
+  the corpus stays at 33 entries (see the Remediation note).
 
-- The MR5 lab technique classes, encoded as rules so the measured
-  2026-11-03 decision log routes them right (each rule cites the
-  target's ORACLE.md as provenance):
+- Technique classes encoded as fact-based rules (each one's provenance
+  is the facts it keys on):
   - `app_ret2libc_leak_first`: PIE + partial RELRO + `puts@plt` +
     register control is the leak-first ret2libc (leak GOT[puts],
     compute the base, strike `system`), not a bare leak discipline.
@@ -320,16 +316,13 @@ aimed lab-specific symbols).
   - `app_ret2plt_leak` stands down under partial RELRO: there the
     leak serves the leak-first ret2libc; the pure-PLT leak discipline
     owns the full-RELRO shape.
-  - `callme` pack: `app_callme_banner` - the three announced helpers
-    (leaked_address one/two/three) plus the pop3 gadget fire the
-    3-argument flow when the helpers are local, not PLT imports.
   - `uaf_tcache` pack: `app_uaf_tcache_safelink` - glibc >= 2.32
     safe-linking plus a heap function pointer documents the
     fn-pointer overwrite path.
   - `ret2partial_overwrite` pack stands down when a leak primitive or
     a libc anchor exists: the byte hop is the no-leak fallback.
-- `spec/augure/mr5_targets_spec.rb`: the ten MR5 fact shapes, each
-  freezing the ORACLE's expected proposal as ranking top-1.
+- `spec/augure/technique_shapes_spec.rb`: rule-firing checks on synthetic
+  fact shapes (no ranking pinned on a benchmark target).
 
 ### Fixed
 
