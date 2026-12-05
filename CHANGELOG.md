@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- conformance: `Augure::Conformance` (`require "augure/conformance"`), a
+  second, independent derivation of the honesty claims. It re-derives the
+  solver-free verdicts of all six constraint kinds (byte-level via
+  `pack`, `modulo`, exact Rationals), the solver-verdict -> honest-status
+  mapping (a declarative table), and the class-vs-buildable rankings,
+  `verified` checks and `build_constraints` of a decision, then reports
+  every disagreement by subject. Synthetic shapes only; the rule engine's
+  applicable set is an input and a real solver is never run.
+
 ### Changed
 
 - seccomp: the fact is derived from the prctl SUBCOMMAND, not the mere

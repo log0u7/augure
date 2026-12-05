@@ -524,3 +524,22 @@ authored, source | rationale}`).
 
 The last six are the PinTheft chain (V12 Security), an externally documented
 ordering - augure only tests whether the planner reproduces it.
+
+### `Augure::Conformance`
+
+`require "augure/conformance"`. The independent second derivation of the
+honesty claims (an audit tool, never part of a decision):
+
+- `.constraints(shapes) -> Report` - re-derives the arithmetic-only
+  verdict of each constraint shape and compares it with `Constraints.check`.
+- `.solver_labels(shapes) -> Report` - cross-checks the solver verdict
+  (`sat`/`unsat`/timeout/garbage) -> `proven`/`refuted`/`unknown` mapping
+  of `Constraints.label` against a declarative table.
+- `.buildability(facts:, packs:, buildable:, priors:) -> Report` and
+  `.compare_decision(decision, facts:, ...)` - re-derive `class_ranking`,
+  `buildable_ranking`, `build_constraints` and the `verified` checks of a
+  decision (exact Rational prior means, byte-level `embedded_nul`).
+
+`Report` is `{checked:, mismatches: [{subject:, expected:, actual:}], reference:}`
+with `ok?`. It needs no solver; what only a solver can certify (a real
+`proven`/`refuted`) is outside its scope.
