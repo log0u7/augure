@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `vuln(...)` is ever synthesized from it, and the NUL-terminated copies
   stay with the frame read so a candidate imposes no `nul_free`
   constraint.
+- profiler (V5): bounded-but-misusable sinks. `snprintf`/`vsnprintf` with a
+  runtime size (or a non-literal format) and `strncat` with a runtime count
+  emit `sink(NAME)` (labels `sized_format`/`sized_append`); a constant size
+  or count with a literal format is not a candidate. Still `:static`
+  candidates, never a `vuln(...)`.
 - decision rate (A1): `Augure::DecisionRate`, `tools/decision_rate.rb` and
   `augure-benchmark --rate` measure the correct-decision rate on the
   external documented corpus (top-1, top-3, documented technique applicable,

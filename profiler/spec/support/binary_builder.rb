@@ -710,6 +710,69 @@ module ProfilerBinaryBuilder
     C
   end
 
+  # snprintf: bounded, but the bound can be a runtime value or the
+  # format an argument. The control has a constant size and a literal.
+  def sink_snprintf_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_snprintf_var", <<~C, dir)
+      int snprintf(char *, unsigned long, const char *, ...);
+      char g[64];
+      int main(int argc, char **argv) { return snprintf(g, (unsigned long) argc * 100, "%s", argv[0]); }
+    C
+  end
+
+  def sink_snprintf_nonliteral(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_snprintf_nl", <<~C, dir)
+      int snprintf(char *, unsigned long, const char *, ...);
+      char g[64];
+      int main(int argc, char **argv) { return snprintf(g, 64, argv[1]); }
+    C
+  end
+
+  def sink_snprintf_safe(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_snprintf_safe", <<~C, dir)
+      int snprintf(char *, unsigned long, const char *, ...);
+      char g[64];
+      int main(int argc, char **argv) { return snprintf(g, 64, "%s", argv[0]); }
+    C
+  end
+
+  def sink_vsnprintf_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_vsnprintf_var", <<~C, dir)
+      #include <stdarg.h>
+      int vsnprintf(char *, unsigned long, const char *, va_list);
+      char g[64];
+      int wrap(unsigned long n, const char *x, ...) { va_list a; va_start(a, x); int r = vsnprintf(g, n, "%s", a); va_end(a); return r; }
+      int main(int argc, char **argv) { return wrap((unsigned long) argc * 100, "x", argv[0]); }
+    C
+  end
+
+  def sink_vsnprintf_safe(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_vsnprintf_safe", <<~C, dir)
+      #include <stdarg.h>
+      int vsnprintf(char *, unsigned long, const char *, va_list);
+      char g[64];
+      int wrap(const char *x, ...) { va_list a; va_start(a, x); int r = vsnprintf(g, 64, "%s", a); va_end(a); return r; }
+      int main(int argc, char **argv) { return wrap("x", argv[0]); }
+    C
+  end
+
+  # strncat with a runtime vs a constant count.
+  def sink_strncat_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_strncat_var", <<~C, dir)
+      char *strncat(char *, const char *, unsigned long);
+      char g[64]; char h[512];
+      int main(int argc, char **argv) { strncat(g, h, (unsigned long) argc * 100); return 0; }
+    C
+  end
+
+  def sink_strncat_constant(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_strncat_const", <<~C, dir)
+      char *strncat(char *, const char *, unsigned long);
+      char g[64]; char h[512];
+      int main(void) { strncat(g, h, 16); return 0; }
+    C
+  end
+
   # the control: no dangerous call at all.
   def sink_none(dir = Dir.mktmpdir("augure_sink"))
     sink_program("sink_none", <<~C, dir)

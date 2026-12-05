@@ -36,6 +36,16 @@ RSpec.describe AugureProfiler::SinkScan do
       expect(labels(ProfilerBinaryBuilder.sink_read_constant(dir))).to eq(["fd_read_const"])
     end
 
+    it "labels a runtime-size formatted write and a runtime-count append as candidates" do
+      expect(labels(ProfilerBinaryBuilder.sink_snprintf_variable(dir))).to eq(["sized_format"])
+      expect(labels(ProfilerBinaryBuilder.sink_vsnprintf_variable(dir))).to eq(["sized_format"])
+      expect(labels(ProfilerBinaryBuilder.sink_strncat_variable(dir))).to eq(["sized_append"])
+      expect(labels(ProfilerBinaryBuilder.sink_snprintf_nonliteral(dir))).to eq(["format_nonliteral"])
+      expect(labels(ProfilerBinaryBuilder.sink_snprintf_safe(dir))).to eq([])
+      expect(labels(ProfilerBinaryBuilder.sink_vsnprintf_safe(dir))).to eq([])
+      expect(labels(ProfilerBinaryBuilder.sink_strncat_constant(dir))).to eq([])
+    end
+
     it "flags heap presence (alloc and free call sites)" do
       expect(labels(ProfilerBinaryBuilder.sink_heap(dir))).to eq(%w[heap_alloc heap_free])
     end
@@ -103,6 +113,22 @@ RSpec.describe AugureProfiler::SinkScan do
     it "emits the heap indicators malloc and free, calloc and realloc, nothing without a heap call" do
       expect(sinks(ProfilerBinaryBuilder.sink_heap(dir))).to eq(%w[free malloc])
       expect(sinks(ProfilerBinaryBuilder.sink_heap_resize(dir))).to eq(%w[calloc realloc])
+    end
+
+    it "emits sink(snprintf) for a runtime size or a non-literal format, not for a bounded literal call" do
+      expect(sinks(ProfilerBinaryBuilder.sink_snprintf_variable(dir))).to eq(["snprintf"])
+      expect(sinks(ProfilerBinaryBuilder.sink_snprintf_nonliteral(dir))).to eq(["snprintf"])
+      expect(sinks(ProfilerBinaryBuilder.sink_snprintf_safe(dir))).to eq([])
+    end
+
+    it "emits sink(vsnprintf) for a runtime size, not for a bounded literal call" do
+      expect(sinks(ProfilerBinaryBuilder.sink_vsnprintf_variable(dir))).to eq(["vsnprintf"])
+      expect(sinks(ProfilerBinaryBuilder.sink_vsnprintf_safe(dir))).to eq([])
+    end
+
+    it "emits sink(strncat) for a runtime count, not for a constant one" do
+      expect(sinks(ProfilerBinaryBuilder.sink_strncat_variable(dir))).to eq(["strncat"])
+      expect(sinks(ProfilerBinaryBuilder.sink_strncat_constant(dir))).to eq([])
     end
 
     it "keeps the NUL-terminated sinks to the frame read (a candidate must not impose nul_free)" do
