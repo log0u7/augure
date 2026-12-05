@@ -676,6 +676,15 @@ module ProfilerBinaryBuilder
     C
   end
 
+  # calloc and realloc (the free-less heap indicators).
+  def sink_heap_resize(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_heap_resize", <<~C, dir)
+      void *calloc(unsigned long, unsigned long);
+      void *realloc(void *, unsigned long);
+      int main(int argc, char **argv) { char *p = calloc(argc, 16); p = realloc(p, 64); return p != 0; }
+    C
+  end
+
   # printf with a format that is NOT a literal (an argument).
   def sink_printf_nonliteral(dir = Dir.mktmpdir("augure_sink"))
     sink_program("sink_printf_nl", <<~C, dir)

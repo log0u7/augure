@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- profiler (V5): the static sink scan now also emits `sink(NAME)` facts
+  (closed schema, arity 1, generic libc names only) for `vsprintf`,
+  `memcpy`/`memmove` with a runtime length, a non-literal format in the
+  `printf` family, and the heap indicators `malloc`/`calloc`/`realloc`/
+  `free`. A static sink is a candidate observation tagged `:static`: no
+  `vuln(...)` is ever synthesized from it, and the NUL-terminated copies
+  stay with the frame read so a candidate imposes no `nul_free`
+  constraint.
 - decision rate (A1): `Augure::DecisionRate`, `tools/decision_rate.rb` and
   `augure-benchmark --rate` measure the correct-decision rate on the
   external documented corpus (top-1, top-3, documented technique applicable,

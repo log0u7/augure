@@ -110,6 +110,7 @@ module AugureProfiler
     # dynamic triage corroborates it into a vuln(...).
     def emit_sink_hints(facts)
       SinkScan.labels(@path).each { |label| facts.add("vuln_hint", "static_sink:#{label}") }
+      SinkScan.sink_names(@path).each { |name| facts.add("sink", name) unless facts.rel("sink")&.flatten&.include?(name) }
     end
 
     # C4: the seccomp control call READ off the call site (SeccompScan),

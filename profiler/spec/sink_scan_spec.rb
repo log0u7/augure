@@ -78,6 +78,45 @@ RSpec.describe AugureProfiler::SinkScan do
     end
   end
 
+  describe "Profiler#facts sink(NAME)" do
+    def sinks(bin)
+      Array(AugureProfiler::Profiler.new(bin).facts.rel("sink")).flatten.sort
+    end
+
+    it "emits sink(vsprintf) for the va_list formatted write, nothing on a clean binary" do
+      expect(sinks(ProfilerBinaryBuilder.sink_vsprintf(dir))).to eq(["vsprintf"])
+      expect(sinks(ProfilerBinaryBuilder.sink_none(dir))).to eq([])
+    end
+
+    it "emits sink(memcpy)/sink(memmove) for a runtime length only" do
+      expect(sinks(ProfilerBinaryBuilder.sink_memcpy_variable(dir))).to eq(["memcpy"])
+      expect(sinks(ProfilerBinaryBuilder.sink_memmove_variable(dir))).to eq(["memmove"])
+      expect(sinks(ProfilerBinaryBuilder.sink_memcpy_constant(dir))).to eq([])
+    end
+
+    it "emits sink(printf)/sink(fprintf) for a non-literal format only" do
+      expect(sinks(ProfilerBinaryBuilder.sink_printf_nonliteral(dir))).to eq(["printf"])
+      expect(sinks(ProfilerBinaryBuilder.sink_fprintf_nonliteral(dir))).to eq(["fprintf"])
+      expect(sinks(ProfilerBinaryBuilder.sink_printf_literal(dir))).to eq([])
+    end
+
+    it "emits the heap indicators malloc and free, calloc and realloc, nothing without a heap call" do
+      expect(sinks(ProfilerBinaryBuilder.sink_heap(dir))).to eq(%w[free malloc])
+      expect(sinks(ProfilerBinaryBuilder.sink_heap_resize(dir))).to eq(%w[calloc realloc])
+    end
+
+    it "keeps the NUL-terminated sinks to the frame read (a candidate must not impose nul_free)" do
+      expect(sinks(ProfilerBinaryBuilder.sink_sprintf(dir))).to eq([])
+      expect(sinks(ProfilerBinaryBuilder.sink_strcat(dir))).to eq([])
+    end
+
+    it "never synthesizes a vuln from a static sink and tags it :static" do
+      trail = AugureProfiler::Profiler.new(ProfilerBinaryBuilder.sink_vsprintf(dir)).profile
+      expect(trail.facts.rel("vuln")).to be_nil
+      expect(trail.provenance_of("sink", "vsprintf")).to eq([:static])
+    end
+  end
+
   describe "the derivation rules" do
     it "never derive a vuln from any static_sink hint (the engine matches hints by regex)" do
       described_class::LABELS.each do |label|
