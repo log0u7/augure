@@ -166,10 +166,30 @@ RSpec.describe "technique rule shapes" do
     end
   end
 
-  describe "prctl import (static seccomp signal)" do
-    it "derives seccomp from the prctl import" do
-      engine = Augure::Engine.new(Augure::Facts.parse("plt(\"prctl\").\n")).run
-      expect(engine.derived("seccomp")).to eq([["true"]])
+  describe "seccomp_call (the static seccomp signal)" do
+    def seccomp_for(facts)
+      Augure::Engine.new(Augure::Facts.parse(facts)).run.derived("seccomp")
+    end
+
+    it "derives seccomp from prctl(PR_SET_SECCOMP)" do
+      expect(seccomp_for("seccomp_call(\"prctl_set_seccomp\").\n")).to eq([["true"]])
+    end
+
+    it "derives seccomp from the seccomp(2) syscall" do
+      expect(seccomp_for("seccomp_call(\"seccomp_syscall\").\n")).to eq([["true"]])
+    end
+
+    it "does not derive seccomp from a prctl import alone" do
+      expect(seccomp_for("plt(\"prctl\").\n")).to be_empty
+    end
+
+    it "does not derive seccomp from a benign or undetermined prctl" do
+      expect(seccomp_for("plt(\"prctl\").\nseccomp_call(\"prctl_other\").\n")).to be_empty
+      expect(seccomp_for("plt(\"prctl\").\nseccomp_call(\"prctl_unresolved\").\n")).to be_empty
+    end
+
+    it "rejects an unknown seccomp_call value" do
+      expect { Augure::Facts.parse("seccomp_call(\"maybe\").\n") }.to raise_error(Augure::MalformedFact)
     end
   end
 

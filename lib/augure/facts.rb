@@ -22,6 +22,9 @@ module Augure
       "crash_site" => 1, "vuln_function" => 1, "sink" => 1, "leaked_address" => 2,
       "has_reg_control" => 1, "has_pivot_gadget" => 1, "has_syscall_gadget" => 1,
       "plt_addr" => 2, "got_addr" => 2, "cve" => 1, "sym_addr" => 2,
+      # the seccomp control call a static scan READ (docs/reference.md,
+      # "seccomp_call"): which prctl subcommand / syscall, never mere presence
+      "seccomp_call" => 1,
       # --- dynamic-analysis observed facts (profiler dynamic layer) ---
       # Emitted only with :observed provenance by the metasm/gdb tracer.
       # input_max_len: the length the input path actually accepted.
@@ -97,6 +100,7 @@ module Augure
         off_by_one int_overflow type_confusion uninit
       ],
       # --- dynamic-analysis observed facts (profiler dynamic layer) ---
+      "seccomp_call" => %w[prctl_set_seccomp seccomp_syscall prctl_other prctl_unresolved],
       "leak_region" => %w[stack libc heap pie unknown]
     }.freeze
 

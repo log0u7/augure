@@ -52,6 +52,7 @@ module AugureProfiler
       emit_gadgets(facts)
       emit_vuln_facts(facts)
       emit_sink_hints(facts)
+      emit_seccomp_calls(facts)
       facts
     end
 
@@ -109,6 +110,14 @@ module AugureProfiler
     # dynamic triage corroborates it into a vuln(...).
     def emit_sink_hints(facts)
       SinkScan.labels(@path).each { |label| facts.add("vuln_hint", "static_sink:#{label}") }
+    end
+
+    # C4: the seccomp control call READ off the call site (SeccompScan),
+    # not inferred from the prctl import. The engine derives seccomp only
+    # from prctl_set_seccomp / seccomp_syscall; the other values are kept
+    # for audit.
+    def emit_seccomp_calls(facts)
+      SeccompScan.calls(@path).each { |c| facts.add("seccomp_call", c) }
     end
 
     # the csu byte signatures, both known compiler flavors: the popper

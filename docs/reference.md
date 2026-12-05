@@ -118,6 +118,7 @@ libc function name on purpose (the engine matches hints by regex).
 | `got_overwrite_target` | 1 | string | GOT overwrite viable |
 | `function_pointer_on_heap` | 1 | string | heap function pointer |
 | `seccomp` | 1 | string | seccomp filter context |
+| `seccomp_call` | 1 | string | the seccomp control call a static scan read: `prctl_set_seccomp`, `seccomp_syscall` (both derive `seccomp("true")`), `prctl_other` (a benign prctl subcommand), `prctl_unresolved` (subcommand not statically determinable; claims nothing) |
 | `shellcode_input` | 1 | string | input reachable and executable |
 | `sigreturn_frame` | 1 | string | sigreturn frame constructible |
 | `fmtstr_read` | 1 | string | format string has a read primitive |
@@ -195,8 +196,9 @@ Derived relations: `vuln` (from hints), `has_reg_control`,
 `has_pivot_gadget`, `enough_gadgets`, `sigreturn_frame` and
 `has_syscall_gadget` also derive from a `sigreturn` gadget (the pivot
 carries the syscall), `has_chain_target` (the rop terminus: syscall
-gadget, write primitive, win function or PLT destination), `seccomp` (also derived from a `prctl` import -
-a static over-approximation, see `fam_seccomp_filter`).
+gadget, write primitive, win function or PLT destination), `seccomp` (derived from a `seccomp_call` the profiler read:
+`prctl(PR_SET_SECCOMP)` or the `seccomp(2)` syscall; a bare `prctl`
+import no longer derives it, see `fam_seccomp_filter`).
 
 ## CLI
 

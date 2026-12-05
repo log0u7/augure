@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- seccomp: the fact is derived from the prctl SUBCOMMAND, not the mere
+  `prctl` import. New closed fact `seccomp_call` (`prctl_set_seccomp`,
+  `seccomp_syscall`, `prctl_other`, `prctl_unresolved`), emitted by the
+  profiler's new `SeccompScan` (call-site read of `prctl`'s first
+  argument, `syscall(317)`, inline `syscall` with rax=317 / prctl rax=157
+  rdi=22). Only the first two derive `seccomp("true")`; an undeterminable
+  subcommand claims nothing. `plt("prctl")` alone no longer derives
+  seccomp (benign PR_SET_NAME/PR_SET_DUMPABLE false positive removed);
+  fact files that relied on it must carry `seccomp_call`/`seccomp`. No
+  corpus verdict moves (33/33).
 - buildability: `embedded_nul` is derived from the concrete layout slots
   per build variant (`Buildability.nul_bearing_constraints`,
   `variant_properties`), not only from a blanket `build.properties`

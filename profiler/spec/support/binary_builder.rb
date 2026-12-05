@@ -642,6 +642,93 @@ module ProfilerBinaryBuilder
     bin
   end
 
+  # --- seccomp fixtures (C4) -----------------------------------------
+  # Each one is compiled, never run: the static scan reads the call site.
+  # -fno-builtin keeps prctl/syscall real PLT calls; constants are
+  # spelled as numbers so no header is needed.
+
+  def seccomp_program(name, source, dir = Dir.mktmpdir("augure_secc"))
+    sink_program(name, source, dir)
+  end
+
+  # prctl(PR_SET_NAME, ...): a benign use of prctl.
+  def prctl_set_name(dir = Dir.mktmpdir("augure_secc"))
+    seccomp_program("prctl_set_name", <<~C, dir)
+      int prctl(int, ...);
+      int main(void) { return prctl(15 /* PR_SET_NAME */, "worker", 0, 0, 0); }
+    C
+  end
+
+  # prctl(PR_SET_DUMPABLE, 0) with the command spilled to a frame slot
+  # at -O0: a memory-carried value the register trace cannot follow.
+  def prctl_set_dumpable(dir = Dir.mktmpdir("augure_secc"))
+    seccomp_program("prctl_set_dumpable", <<~C, dir)
+      int prctl(int, ...);
+      int main(void) { int cmd = 4; /* PR_SET_DUMPABLE */ return prctl(cmd, 0, 0, 0, 0); }
+    C
+  end
+
+  # prctl(PR_SET_SECCOMP, SECCOMP_MODE_STRICT): installs a filter mode.
+  def prctl_set_seccomp(dir = Dir.mktmpdir("augure_secc"))
+    seccomp_program("prctl_set_seccomp", <<~C, dir)
+      int prctl(int, ...);
+      int main(void) { return prctl(22 /* PR_SET_SECCOMP */, 1 /* STRICT */, 0, 0, 0); }
+    C
+  end
+
+  # the command is a runtime value: the subcommand cannot be read statically.
+  def prctl_runtime_command(dir = Dir.mktmpdir("augure_secc"))
+    seccomp_program("prctl_runtime_cmd", <<~C, dir)
+      int prctl(int, ...);
+      int main(int argc, char **argv) { return prctl(argc, 0, 0, 0, 0); }
+    C
+  end
+
+  # libc's syscall() wrapper with the seccomp(2) number (317 on x86-64).
+  def syscall_seccomp(dir = Dir.mktmpdir("augure_secc"))
+    seccomp_program("syscall_seccomp", <<~C, dir)
+      long syscall(long, ...);
+      int main(void) { return (int) syscall(317 /* seccomp(2) */, 0, 0, 0); }
+    C
+  end
+
+  # the same wrapper with another syscall number: not seccomp.
+  def syscall_getpid(dir = Dir.mktmpdir("augure_secc"))
+    seccomp_program("syscall_getpid", <<~C, dir)
+      long syscall(long, ...);
+      int main(void) { return (int) syscall(39 /* getpid */); }
+    C
+  end
+
+  # an inline `syscall` instruction with rax = 317.
+  def inline_seccomp_syscall(dir = Dir.mktmpdir("augure_secc"))
+    seccomp_program("inline_seccomp", <<~C, dir)
+      __attribute__((noinline)) long raw(void) {
+        long r;
+        __asm__ volatile("mov $317, %%eax\\n\\txor %%edi, %%edi\\n\\txor %%esi, %%esi\\n\\txor %%edx, %%edx\\n\\tsyscall" : "=a"(r) :: "rdi", "rsi", "rdx", "rcx", "r11", "memory");
+        return r;
+      }
+      int main(void) { return (int) raw(); }
+    C
+  end
+
+  # an inline prctl(PR_SET_SECCOMP) through the raw syscall (rax = 157, rdi = 22).
+  def inline_prctl_seccomp(dir = Dir.mktmpdir("augure_secc"))
+    seccomp_program("inline_prctl_seccomp", <<~C, dir)
+      __attribute__((noinline)) long raw(void) {
+        long r;
+        __asm__ volatile("mov $157, %%eax\\n\\tmov $22, %%edi\\n\\tmov $1, %%esi\\n\\txor %%edx, %%edx\\n\\tsyscall" : "=a"(r) :: "rdi", "rsi", "rdx", "rcx", "r11", "memory");
+        return r;
+      }
+      int main(void) { return (int) raw(); }
+    C
+  end
+
+  # no prctl, no seccomp at all.
+  def seccomp_free(dir = Dir.mktmpdir("augure_secc"))
+    sink_none(dir)
+  end
+
   # A dynamically linked binary with PARTIAL RELRO: the GOT is
   # writable, the got_overwrite family gate. The flags are explicit:
   # the toolchain default is full RELRO on hardened distros.
