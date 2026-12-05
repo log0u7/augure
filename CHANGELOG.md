@@ -20,6 +20,7 @@ benchmark top-1. Several entries below this one describe that work in
 its own words. Branch `clean/2026-12` rebuilds from #22 without it.
 
 Removed:
+
 - `app_callme_banner` (stage names one/two/three, then arm/fire/open)
   and every "mrN ... ORACLE" justification; the `mr5_targets_spec`
   ranking pins (now `technique_shapes_spec`, rule-firing checks on
