@@ -72,9 +72,9 @@ module Augure
     end
 
     def assess_pack_build(build, facts, constraints)
-      violated = Array(build["properties"]).filter_map do |prop|
-        c = PROPERTY_VIOLATES[prop]
-        c if c && constraints.key?(c)
+      variants = variant_properties(build)
+      violated = PROPERTY_VIOLATES.values.uniq.select do |c|
+        constraints.key?(c) && variants.values.all? { |props| props.any? { |prop| PROPERTY_VIOLATES[prop] == c } }
       end
       unless violated.empty?
         because = violated.flat_map { |c| constraints[c]["because"] }
@@ -82,24 +82,74 @@ module Augure
                 reason: "build constraint #{violated.join(", ")} (#{because.join(", ")}) violated by the declared payload"}
       end
 
-      layouts = build["variants"] ? build["variants"].map { |v| v["layout"] } : [build["layout"]]
+      layouts = variant_layouts(build).values
       {buildable: true, unresolved: layouts.map { |l| unresolved_refs(l, facts) }.min, reason: nil}
     end
 
-    # The concrete words a build layout pins through `const:<int>` refs,
-    # across every variant. These are the only slot bytes known at decision
-    # time (gadget:/sym:/leak: refs resolve at build time); the verifier
-    # proves byte constraints (nul_free, badchars) on them.
-    def concrete_slot_words(build)
-      layouts = build["variants"] ? build["variants"].map { |v| v["layout"] } : [build["layout"]]
-      layouts.flatten(1).flat_map do |slot|
-        Array(slot[1..]).filter_map do |ref|
-          next unless ref.is_a?(String)
+    # The layouts of a build, keyed by variant name; a single-layout
+    # build is the one variant "default".
+    def variant_layouts(build)
+      if build["variants"]
+        build["variants"].to_h { |v| [v["name"], v["layout"]] }
+      else
+        {"default" => build["layout"]}
+      end
+    end
 
-          kind, val = ref.split(":", 2)
-          Integer(val) if kind == "const" && val&.match?(/\A-?\d+\z/)
+    # Per variant, the nul_free constraints for the slots that actually
+    # carry a 0x00 byte, derived from the concrete `const:<int>` words of
+    # THAT variant's layout (CONTRACT-constraints.md section 2). A NUL-free
+    # variant maps to []. Slot labels are "<slot-type>[<index>]".
+    #
+    # @return [Hash{String => Array<Hash>}] variant name => constraints
+    def nul_bearing_constraints(build)
+      variant_layouts(build).transform_values do |layout|
+        layout.each_with_index.flat_map do |slot, i|
+          slot_words(slot).filter_map do |word|
+            next if Verifier.nul_free?(word: word, width: 8)
+
+            Constraints.normalize("kind" => "nul_free", "slot" => "#{slot[0]}[#{i}]", "word" => word, "width" => 8)
+          end
         end
-      end.uniq
+      end
+    end
+
+    # Per variant, the payload properties that hold. The layout-derived
+    # `embedded_nul` is authoritative for a variant that pins concrete
+    # words (finer-grained than the build-wide declaration); a variant
+    # with NO concrete word has nothing to derive from, so the pack's
+    # declared properties are the only evidence and still apply to it.
+    # A declared property other than embedded_nul applies to every variant.
+    def variant_properties(build)
+      declared = Array(build["properties"])
+      nul = nul_bearing_constraints(build)
+      variant_layouts(build).to_h do |name, layout|
+        props = declared - ["embedded_nul"]
+        concrete = layout.any? { |slot| !slot_words(slot).empty? }
+        bearing = concrete ? !nul[name].empty? : declared.include?("embedded_nul")
+        [name, bearing ? props + ["embedded_nul"] : props]
+      end
+    end
+
+    # The concrete words a build layout pins through `const:<int>` refs,
+    # across every variant (or one named +variant+). These are the only
+    # slot bytes known at decision time (gadget:/sym:/leak: refs resolve at
+    # build time); the verifier proves byte constraints (nul_free,
+    # badchars) on them.
+    def concrete_slot_words(build, variant: nil)
+      layouts = variant_layouts(build)
+      layouts = layouts.slice(variant) if variant
+      layouts.values.flatten(1).flat_map { |slot| slot_words(slot) }.uniq
+    end
+
+    # The concrete integer words of one layout slot (its const:<int> refs).
+    def slot_words(slot)
+      Array(slot[1..]).filter_map do |ref|
+        next unless ref.is_a?(String)
+
+        kind, val = ref.split(":", 2)
+        Integer(val) if kind == "const" && val&.match?(/\A-?\d+\z/)
+      end
     end
 
     def unresolved_refs(layout, facts)

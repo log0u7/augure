@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- buildability: `embedded_nul` is derived from the concrete layout slots
+  per build variant (`Buildability.nul_bearing_constraints`,
+  `variant_properties`), not only from a blanket `build.properties`
+  declaration. A pack is unbuildable under `nul_free` only if every
+  variant is NUL-bearing; the declaration remains a fallback for a
+  variant with no concrete word. The `verified` `nul_free` check reports
+  the best variant.
 - constraints: honest proof strength. A solver `sat` on a symbolic value
   (`word`/`addr`/`value`/`length` null) is now `unknown`, not `proven`
   (`unsat` stays `refuted`); `offset_arith` without `base_align` is

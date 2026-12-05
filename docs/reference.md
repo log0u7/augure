@@ -402,8 +402,11 @@ on top of it.
 Build constraints come from the facts, never from a technique name:
 a `sink` in the NUL-terminated family (`strcpy`, `strcat`, `stpcpy`,
 `sprintf`) yields `nul_free`; a pack whose layout carries embedded
-NUL bytes declares `build.properties: [embedded_nul]` and is marked
-unbuildable under that constraint (with the reason in `buildability`).
+NUL bytes is marked unbuildable under that constraint (with the reason
+in `buildability`). `embedded_nul` is derived from the concrete
+`const:<int>` words of each build variant (see the build format page);
+declaring `build.properties: [embedded_nul]` remains a fallback for a
+variant with no concrete word.
 
 ### Machine payload contract
 

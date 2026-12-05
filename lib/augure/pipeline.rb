@@ -167,21 +167,36 @@ module Augure
       end
     end
 
-    # Backs the DECLARATIVE nul_free flip (Buildability) with a real QF_BV
-    # certificate: when the facts impose nul_free (a NUL-terminated sink)
-    # and a pack declares its payload carries an embedded NUL, prove it on
-    # the concrete slot words the layout pins (or, absent a concrete word,
-    # on the NUL witness the declaration asserts). The result corroborates
-    # the flip honestly: :refuted under a solver, :"arithmetic-only" false
-    # without one - never a silent claim.
+    # Backs the nul_free flip (Buildability) with a real QF_BV certificate,
+    # per VARIANT. The layout derives which slots carry a NUL byte
+    # (Buildability.variant_properties); each variant is checked on its
+    # concrete slot words (or, for a variant with none whose NUL comes
+    # from the pack's declaration, on the NUL witness the declaration
+    # asserts). A technique survives when SOME variant is NUL-free (the
+    # builder takes the first that fits), so the best variant's verdict is
+    # reported; within a variant the worst word wins. :refuted under a
+    # solver, :"arithmetic-only" false without one - never a silent claim.
     def nul_free_check(pack, constraints, solver)
       return nil unless constraints.key?("nul_free") && pack&.build
-      return nil unless Array(pack.build["properties"]).include?("embedded_nul")
 
-      words = Buildability.concrete_slot_words(pack.build)
-      words = [0] if words.empty?
+      build = pack.build
+      props = Buildability.variant_properties(build)
+      return nil unless props.values.any? { |p| p.include?("embedded_nul") }
+
+      per_variant = Buildability.variant_layouts(build).keys.map do |name|
+        words = Buildability.concrete_slot_words(build, variant: name)
+        words = [0] if words.empty? && props[name].include?("embedded_nul")
+        variant_nul_result(words, solver)
+      end.compact
+      per_variant.find { |r| r[:feasible] == true } ||
+        per_variant.find { |r| r[:feasible] == false } || per_variant.first
+    end
+
+    def variant_nul_result(words, solver)
       results = words.map { |w| Constraints.check({kind: "nul_free", word: w, width: 8}, solver: solver) }
-      # a slot survives only if EVERY word is NUL-free; the worst verdict wins
+      return nil if results.empty?
+
+      # a variant survives only if EVERY word is NUL-free; the worst verdict wins
       results.find { |r| r[:feasible] == false } ||
         results.find { |r| r[:feasible].nil? } || results.first
     end
