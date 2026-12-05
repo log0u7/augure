@@ -52,6 +52,26 @@ aimed lab-specific symbols).
 
 ### Added
 
+- Fact provenance (profiler): every emitted fact carries where its
+  evidence came from - `static` (metasm read of the ELF), `observed`
+  (seen at runtime under the debugger) or `suggested` (external). A
+  fact that is both static and observed is `verified` (derived, never
+  stored). Representation: a parallel provenance map
+  (`AugureProfiler::Provenance::Trail`) beside an ordinary
+  `Augure::Facts`; the store keeps its own measured/suggested source
+  class (static and observed both map to measured, so the engine's
+  corroboration and the closed-schema guard are unchanged), and the
+  trail is serialized as a `//` comment block the strict parser ignores
+  on load (a hand-edited marker can never forge provenance).
+- Dynamic-analysis fact source (profiler), metasm-first: a ptrace
+  tracer over `Metasm::LinDebugger` (watchpoint write-site proof, the
+  runtime region map, input-channel length/bad-byte observation, leak
+  region by address range) emitting facts with `observed` provenance;
+  the gdb-batch `DynamicTrace` stays as the fallback. A fuzzer-found
+  crash is qualified by the tracer into `vuln("sof")` observed
+  (candidate proposes, observation proves). New observed fact atoms:
+  `input_max_len`, `input_badchar`, `leak_region`, `write_site`,
+  `observed_transition`.
 - Ranking policy (docs/reference.md): with `buildable:` (CLI
   `--buildable`), buildable techniques rank above non-buildable ones
   and the draw selects among them; ties break by fewer unresolved
