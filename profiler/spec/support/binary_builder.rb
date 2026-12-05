@@ -410,6 +410,43 @@ module ProfilerBinaryBuilder
     build(src, bin, ["-no-pie", "-g"])
   end
 
+  # --- write_site attribution fixtures (D3) ---------------------------
+  # Three ways the return slot gets overwritten, one per kind of writer:
+  #   read_overflow   the KERNEL writes it (the read() syscall)
+  #   inline_overflow user code writes it (a byte loop in the image)
+  #   (dyn_overflow)  libc code writes it (strcpy)
+  # The loop counters / raw buffer are static so the overflow reaches the
+  # return slot without clobbering its own state.
+
+  def read_overflow(dir = Dir.mktmpdir("augure_rdov"))
+    src = File.join(dir, "read_overflow.c")
+    File.write(src, <<~C)
+      #include <unistd.h>
+      __attribute__((noinline)) void vuln(void) {
+        char buf[64];
+        read(0, buf, 512); /* the count exceeds the buffer */
+      }
+      int main(void) { vuln(); return 0; }
+    C
+    build(src, File.join(dir, "read_overflow"), ["-no-pie", "-g", "-w", "-fno-builtin"])
+  end
+
+  def inline_overflow(dir = Dir.mktmpdir("augure_inov"))
+    src = File.join(dir, "inline_overflow.c")
+    File.write(src, <<~C)
+      #include <unistd.h>
+      static char raw[512];
+      static long i, n;
+      __attribute__((noinline)) void vuln(void) {
+        volatile char buf[64];
+        n = read(0, raw, 512);
+        for (i = 0; i < n; i++) buf[i] = raw[i]; /* the copy is the program's own code */
+      }
+      int main(void) { vuln(); return 0; }
+    C
+    build(src, File.join(dir, "inline_overflow"), ["-no-pie", "-g", "-w", "-fno-builtin"])
+  end
+
   # --- crash-class fixtures (V4) -------------------------------------
   # Each one really commits the named memory error when fed the matching
   # input, so the tracer / the C runtime observes it for real. The

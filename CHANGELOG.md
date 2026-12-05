@@ -35,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- profiler: `MetasmTrace.write_site` documents its attribution limit and
+  adds a best-effort syscall pass. A hardware watchpoint cannot see a
+  kernel write, so a `read()` overflow proved nothing; the new pass steps
+  syscall by syscall and proves the write only when the return slot is
+  intact at the syscall-entry stop and carries the input at the exit stop
+  of the same syscall. The user call site is the first stack word that
+  points into the image and follows a call instruction; if none validates
+  the site stays the libc wrapper (`call_site: false`), never a guess.
+  Frame unwinding is a TODO. Documented in `docs/reference.md`.
 - profiler: `ObservedFacts.observe_channel` sweeps ALL 256 byte values
   (was 4 fixed candidates) and records every truncating/transforming
   byte as an observed `input_badchar`. Batched probes (24-byte chunks

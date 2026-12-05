@@ -131,6 +131,29 @@ libc function name on purpose (the engine matches hints by regex).
 | `remote` | 1 | string | the facts describe a remote service, not a local ELF |
 | `verified` | 1 | string | `"remote"` = validated by a differential probe: the remote faults like the local model |
 
+### write_site and input_badchar (observed facts)
+
+`write_site(label)` records which kind of code wrote over the saved return
+slot; `label` is generic (`libc`, `image`, `other`), never a symbol. The
+profiler proves it two ways and says which:
+
+| writer | how it is observed | label | limit |
+|---|---|---|---|
+| the program's own inlined code (a byte loop, an inline `rep movs`) | hardware write watchpoint on the return slot fires; pc is in the image | `image` | - |
+| a libc routine (`strcpy`, `memcpy`, ...) | same watchpoint; pc is libc code | `libc` | the label names the WRITER, not the program call site that invoked it (one frame up; not unwound) |
+| the kernel on the program's behalf (`read()`, `recv()`, ...) | a user-mode watchpoint never fires for a kernel write. A second pass steps syscall by syscall: the slot is intact at the syscall-entry stop and carries the input at the exit stop of the SAME syscall | `image` when the call site validates; otherwise `libc` | best effort: the call site is the first word on the stack within 8 words of `$rsp` that points into the image and is directly preceded by a call instruction (`e8`, `ff 15`, `ff d0..d7`). A wrapper frame that pushes registers (multithreaded cancellation path) can push the return address out of that window: the label then falls back to `libc` (the wrapper), never to a guessed call site. Frame unwinding through unwind tables is not implemented (TODO) |
+
+Anything the passes cannot prove records nothing: no `write_site`, and no
+`vuln("sof")` for it.
+
+`input_badchar(byte)` is emitted for EVERY byte value (0-255) that
+truncates or transforms the input path, found by running the sink: the
+accepted run names the first byte that did not land, a solo run confirms
+it (a length cap is not blamed on a byte), and the sweep resumes after it.
+About 11 debugger runs for a clean channel, 2 more per bad byte; a byte
+that cannot be measured (the sink never returns, the marker itself does
+not land) is not reported.
+
 ### libc_offset
 
 `libc_offset(symbol, glibc_minor, offset)` carries one row of an

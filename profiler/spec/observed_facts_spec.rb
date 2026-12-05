@@ -29,6 +29,14 @@ RSpec.describe AugureProfiler::ObservedFacts do
       expect(trail.verified?("vuln", "sof")).to be true
     end
 
+    it "records a read()-syscall overflow as an observed sof at the image call site" do
+      bin = ProfilerBinaryBuilder.read_overflow(dir)
+      site = described_class.qualify_crash(trail, bin, ("C" * 200).b)
+      expect(site).not_to be_nil
+      expect(trail.observed?("vuln", "sof")).to be true
+      expect(trail.facts.rel("write_site")).to eq([["image"]])
+    end
+
     it "does not record a fact for an input that cannot be proven to overflow" do
       bin = ProfilerBinaryBuilder.dyn_overflow(dir)
       expect(described_class.qualify_crash(trail, bin, "ok".b)).to be_nil

@@ -40,12 +40,32 @@ module AugureProfiler
     # return slot), feed the crashing input, continue: the stop whose new
     # value carries the input's bytes IS the instruction that wrote over
     # the return address. The firing pc is attributed to its runtime
-    # module by range. Returns nil when the watchpoint never fires (no
-    # overflow reached the slot) or the debugger is unusable.
+    # module by range. Returns nil when no overflow reached the slot or
+    # the debugger is unusable.
+    #
+    # ATTRIBUTION LIMIT (D3, docs/reference.md, "write_site"). A hardware
+    # write watchpoint only fires for writes the CPU performs in user
+    # mode, so the pass above attributes exactly these writers:
+    #   - the program's own inlined code (a loop, an inline rep movs):
+    #     the pc is in the image -> "image";
+    #   - a libc routine (strcpy, memcpy, ...): the pc is libc code ->
+    #     "libc". The pc names the WRITER, not the program call site that
+    #     invoked it (that is the return address one frame up, which this
+    #     pass does not unwind);
+    # and it can never see a write the KERNEL performs on the program's
+    # behalf (read(), recv(), ...): no user pc exists for it, the
+    # watchpoint stays silent. For that case a second, syscall-stepping
+    # pass (#syscall_write_site) runs only when the first proved nothing.
+    # It is best-effort and says what it proved: {via: :syscall, ...}.
     def write_site(binary, input, enter: nil)
       entry = enter || entry_point(binary)
       return nil unless entry
 
+      proven = watch_write_site(binary, input, entry)
+      proven || syscall_write_site(binary, input, entry)
+    end
+
+    def watch_write_site(binary, input, entry)
       run(binary, input) do |dbg|
         observed = nil
         head = input.to_s.b
@@ -72,6 +92,92 @@ module AugureProfiler
         end
         observed
       end
+    end
+
+    # Syscalls stepped before giving up: the sink's own read is among the
+    # first few after the function entry.
+    SYSCALL_STOPS = 12
+    # bytes of stack scanned (in words) for the wrapper's return address
+    RETURN_SCAN_WORDS = 8
+
+    # 1b. The syscall pass (best effort, D3). Step the traced process from
+    # the function entry syscall by syscall (PTRACE_SYSCALL). Each
+    # syscall stops twice at the same pc (entry, then exit). The write is
+    # PROVEN to belong to a syscall only when the return slot is
+    # unchanged at the entry stop and carries the input's bytes at the
+    # exit stop of that same syscall: a user-mode write between two
+    # syscalls can never satisfy both.
+    #
+    # The pc at the exit stop is the libc wrapper's, so the caller is
+    # recovered from the stack: the first word within RETURN_SCAN_WORDS of
+    # $rsp that points into the program image AND is directly preceded by
+    # a call instruction (e8 rel32, ff 15 rip-relative, ff d0..d7). A
+    # return address is always preceded by one; a stale pointer is not.
+    # When no word validates (a wrapper that pushed a deep frame, a
+    # multithreaded cancellation path) the result falls back to the
+    # wrapper's own pc and module (libc) with call_site: false - the
+    # writer is still proven, only the user call site is not claimed.
+    # TODO(D3): unwind through wrapper frames that push (needs unwind
+    # tables) so the fallback is not reached off the fast path.
+    def syscall_write_site(binary, input, entry)
+      head = input.to_s.b
+      run(binary, input) do |dbg|
+        slot = before = nil
+        dbg.bpx(entry, true) do
+          slot = dbg.sp
+          before = (safe_mem(dbg, slot, 8) || "").b
+        end
+        dbg.continue_wait
+        next nil unless slot && !before.empty? && alive?(dbg)
+
+        proven = nil
+        prev = nil # [pc, slot value] of the previous syscall stop
+        SYSCALL_STOPS.times do
+          dbg.syscall_wait
+          break unless alive?(dbg)
+
+          pc = dbg.pc
+          now = (safe_mem(dbg, slot, 8) || "").b
+          if prev && prev[0] == pc && prev[1] == before && now != before && carries_input?(now, head)
+            proven = syscall_site(dbg, binary)
+            break
+          end
+          prev = [pc, now]
+        end
+        proven
+      end
+    end
+
+    def syscall_site(dbg, binary)
+      site = {instruction: dbg.pc, module: module_path(dbg, dbg.pc), carries_input: true,
+              via: :syscall, call_site: false}
+      words = (safe_mem(dbg, dbg.sp, 8 * RETURN_SCAN_WORDS) || "").unpack("Q<*")
+      words.each do |w|
+        next unless image_code?(dbg, w, binary) && call_precedes?(dbg, w)
+
+        return site.merge(instruction: w, module: module_path(dbg, w), call_site: true)
+      end
+      site
+    rescue
+      site
+    end
+
+    def image_code?(dbg, addr, binary)
+      exe = File.realpath(binary)
+      dbg.mappings.any? do |lo, len, perms, path|
+        addr >= lo && addr < lo + len && perms.to_s.include?("x") && path && File.realpath(path) == exe
+      rescue
+        false
+      end
+    end
+
+    # Is +ret+ a return address: the bytes before it encode a call?
+    def call_precedes?(dbg, ret)
+      before = safe_mem(dbg, ret - 6, 6)
+      return false unless before && before.bytesize == 6
+
+      b = before.bytes
+      b[1] == 0xe8 || (b[0] == 0xff && b[1] == 0x15) || (b[4] == 0xff && (0xd0..0xd7).cover?(b[5]))
     end
 
     # 2. The runtime map: the regions the loader actually mapped for this
