@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- explain: additive `explain.chain` (`Augure::Explain`), the audit chain
+  fact (provenance: measured / suggested / default / derived) -> rule (id,
+  origin, `source:`) -> prior (value + provenance) -> ranking / class /
+  buildable rank / selected / plan step, per applicable technique.
+  `explain.provenance` is unchanged. Documented in
+  `docs/explanation-explain-chain.md`.
 - coverage: `Coverage.discrimination` and `augure-benchmark --families`
   measure, per technique family of the external corpus, where Augure
   cannot discriminate: silent (no built-in rule), tied / ambiguous

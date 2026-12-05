@@ -386,7 +386,8 @@ arithmetic path can agree with a solver, but it is reported
 - `.analyze(facts:, seed: nil, priors: nil, buffer_size: 256,
   packs: nil, plan: true, buildable: nil, solver: nil) -> {applicable:,
   verified:, ranking:, class_ranking:, buildable_ranking:, candidates:,
-  selected:, plan:, explain:}` (+ `build_constraints:` when the facts
+  selected:, plan:, explain:}` (`explain` = `{provenance:, chain:}`, see
+  docs/explanation-explain-chain.md) (+ `build_constraints:` when the facts
   impose one, + `buildability:` when `buildable:` is given) -
   `packs:` merges technique packs (rules, priors, MCTS transitions);
   `plan: false` skips the MCTS search (the corpus guard uses it);

@@ -169,3 +169,6 @@ Say it plainly:
 
 Auditability is a property of the *decision*, and that is exactly as far as
 it reaches. Everything else still requires a human who reads.
+
+See [the explain chain](explanation-explain-chain.md) for the full
+fact -> rule -> prior -> plan walk, with provenance labels at every link.

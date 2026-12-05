@@ -66,6 +66,8 @@ module Augure
       end
       selected = bandit.select(candidates)
       plan = plan ? plan_for(applicable, seed: seed, packs: packs) : []
+      buildable_ranking = rank(applicable, bandit, assessment).select { |t| assessment[t][:buildable] }
+      class_ranking = rank(applicable, bandit, nil)
 
       decision = {
         applicable: applicable,
@@ -75,6 +77,12 @@ module Augure
         plan: plan,
         explain: {provenance: explain_provenance(engine_result)}
       }
+      # additive: the full fact -> rule -> prior -> ranking/plan chain
+      decision[:explain][:chain] = Explain.chain(
+        provenance: decision[:explain][:provenance], facts: facts, rules: engine_rules,
+        priors: effective_priors, packs: packs, ranking: ranking, class_ranking: class_ranking,
+        buildable_ranking: buildable_ranking, selected: selected, plan: plan, consumer_priors: priors
+      )
       decision[:suggest] = suggest_stats if suggest_stats
       decision[:build_constraints] = constraints unless constraints.empty?
       decision[:candidates] = candidates_for(ranking, packs, constraints)
@@ -83,8 +91,8 @@ module Augure
       # external corpus measures). buildable_ranking: the same order
       # restricted to techniques with a usable layout and no violated
       # constraint, buildable-order ties broken as in the ranking policy.
-      decision[:class_ranking] = rank(applicable, bandit, nil)
-      decision[:buildable_ranking] = rank(applicable, bandit, assessment).select { |t| assessment[t][:buildable] }
+      decision[:class_ranking] = class_ranking
+      decision[:buildable_ranking] = buildable_ranking
       decision[:buildability] = build if build
       decision
     end
