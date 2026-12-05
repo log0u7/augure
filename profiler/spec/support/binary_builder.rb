@@ -299,6 +299,82 @@ module ProfilerBinaryBuilder
     bin
   end
 
+  # The dynamic-layer fixtures. A strcpy overflow whose vuln function the
+  # static frame read names, so the metasm tracer can break it, watch the
+  # return slot and prove the write. A moderate stdin input reaches the
+  # sink without smashing the return slot; a long one overflows it.
+  def dyn_overflow(dir = Dir.mktmpdir("augure_dyn"))
+    src = File.join(dir, "dyn_overflow.c")
+    File.write(src, <<~C)
+      #include <string.h>
+      #include <unistd.h>
+      __attribute__((noinline)) void vuln(void) {
+        char buf[64]; char line[300];
+        int n = read(0, line, 300); line[n > 0 ? n : 0] = 0;
+        strcpy(buf, line); /* unbounded: the overflow sink */
+      }
+      int main(void) { vuln(); return 0; }
+    C
+    bin = File.join(dir, "dyn_overflow")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  # Prints a pointer into its OWN image (&main): the leak lands in the
+  # program-image region, classified by range, not by symbol.
+  def image_leak(dir = Dir.mktmpdir("augure_ileak"))
+    src = File.join(dir, "image_leak.c")
+    File.write(src, <<~C)
+      #include <stdio.h>
+      #include <unistd.h>
+      __attribute__((noinline)) void vuln(void) { char buf[64]; read(0, buf, 256); }
+      int main(void) {
+        setvbuf(stdout, 0, 2, 0);
+        printf("ptr %p\\n", (void *) &main);
+        vuln(); return 0;
+      }
+    C
+    bin = File.join(dir, "image_leak")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  # Prints a libc pointer (&puts): the leak lands in the libc region.
+  def libc_leak(dir = Dir.mktmpdir("augure_lleak"))
+    src = File.join(dir, "libc_leak.c")
+    File.write(src, <<~C)
+      #include <stdio.h>
+      #include <unistd.h>
+      __attribute__((noinline)) void vuln(void) { char buf[64]; read(0, buf, 256); }
+      int main(void) {
+        setvbuf(stdout, 0, 2, 0);
+        printf("ptr %p\\n", (void *) &puts);
+        vuln(); return 0;
+      }
+    C
+    bin = File.join(dir, "libc_leak")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  # scanf("%s"): the input path truncates at whitespace and newline - the
+  # transforming bytes an observation (not a hardcoded not_fact) finds.
+  def scanf_word(dir = Dir.mktmpdir("augure_scanf"))
+    src = File.join(dir, "scanf_word.c")
+    File.write(src, <<~C)
+      #include <stdio.h>
+      __attribute__((noinline)) void vuln(void) { char buf[256]; scanf("%s", buf); }
+      int main(void) { setvbuf(stdout, 0, 2, 0); vuln(); return 0; }
+    C
+    bin = File.join(dir, "scanf_word")
+    build(src, bin, ["-no-pie", "-g"])
+  end
+
+  def build(src, bin, extra)
+    _out, err, status = Open3.capture3("gcc", src, "-o", bin,
+      "-fno-stack-protector", "-O0", *extra)
+    raise "build failed: #{err}" unless status.success?
+
+    bin
+  end
+
   def local_system(dir = Dir.mktmpdir("augure_local"))
     # a binary whose ONLY interesting symbol is a LOCAL function named
     # exactly `system`: the ret2plt trap - if the profiler emits

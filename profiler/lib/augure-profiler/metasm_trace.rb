@@ -1,0 +1,378 @@
+# frozen_string_literal: true
+
+require "metasm"
+
+module AugureProfiler
+  # The dynamic layer, metasm-first. metasm 1.0.6 ships a ptrace Linux
+  # debugger (Metasm::LinDebugger over Metasm::PTrace) with a high-level
+  # API - breakpoints (bpx), hardware watchpoints (hwbp :w), register and
+  # memory access, /proc maps (mappings) and a fork block for stdin/stdout
+  # redirection. It decodes the same ELF the static layer reads, so a
+  # runtime address maps back to the static disassembly with no second
+  # model. We use it instead of shelling out to gdb; the older gdb-batch
+  # path in DynamicTrace stays as the fallback when the debugger is not
+  # usable (non-Linux, no PTRACE, a restricted sandbox).
+  #
+  # API actually used (verified against metasm-1.0.6):
+  #   LinDebugger.new(path) { fork-child block }  create + trace a target
+  #   #bpx(addr, oneshot) { }                     software breakpoint
+  #   #hwbp(addr, :w, len, oneshot) { }           write watchpoint
+  #   #continue_wait / #pc / #sp / #memory[a,n]   step/inspect
+  #   #mappings -> [start, len, perms, path]      the runtime map
+  #
+  # Every answer here is an OBSERVATION: the profiler turns it into a
+  # fact with :observed provenance, never a static inference.
+  module MetasmTrace
+    module_function
+
+    # The debugger is usable on this host for this binary.
+    def available?(binary = nil)
+      return false unless RUBY_PLATFORM.include?("linux")
+      return false unless defined?(Metasm::LinDebugger)
+
+      true
+    rescue
+      false
+    end
+
+    # 1. The write-site proof. Break the vulnerable function the static
+    # read named, watch the 8 bytes living at $rsp on entry (the saved
+    # return slot), feed the crashing input, continue: the stop whose new
+    # value carries the input's bytes IS the instruction that wrote over
+    # the return address. The firing pc is attributed to its runtime
+    # module by range. Returns nil when the watchpoint never fires (no
+    # overflow reached the slot) or the debugger is unusable.
+    def write_site(binary, input, enter: nil)
+      entry = enter || entry_point(binary)
+      return nil unless entry
+
+      run(binary, input) do |dbg|
+        observed = nil
+        head = input.to_s.b
+        dbg.bpx(entry, true) do
+          slot = dbg.sp
+          # NOT oneshot: the slot may be written during normal teardown
+          # with unrelated bytes; the fire that matters is the one whose
+          # new value carries the input (the overflow), and only that one
+          # ends the trace. A short input never produces it.
+          dbg.hwbp(slot, :w, 8) do
+            value = (safe_mem(dbg, slot, 8) || "").b
+            if carries_input?(value, head)
+              observed = {instruction: dbg.pc, module: module_path(dbg, dbg.pc), carries_input: true}
+              throw :write_proven
+            end
+          end
+        end
+        catch(:write_proven) do
+          16.times do
+            break unless alive?(dbg)
+
+            dbg.continue_wait
+          end
+        end
+        observed
+      end
+    end
+
+    # 2. The runtime map: the regions the loader actually mapped for this
+    # run, as inclusive-low/exclusive-high ranges. Break main (the decor
+    # is complete by then: libc, stack and - once touched - heap are in
+    # place). Returns {pie:, libc:, stack:, heap:} with nil for absent
+    # regions, every value a [lo, hi] pair.
+    def runtime_map(binary, input = "")
+      entry = symbol_addr(binary, "main") || entry_point(binary)
+      return {} unless entry
+
+      run(binary, input) do |dbg|
+        dbg.bpx(entry, true)
+        dbg.continue_wait
+        build_map(dbg, binary)
+      end || {}
+    end
+
+    # 3a. Input-channel observation. Feed a probe, break the sink's
+    # enclosing function, run to its (intact) return, and scan the
+    # process stack for the longest contiguous run of the probe. That run
+    # is the length the input path ACCEPTED - observed, not a static
+    # frame guess. The probe must not overflow the return slot, or the
+    # function never returns to the breakpoint; use a moderate length.
+    # Returns the accepted length, or nil.
+    def accepted_length(binary, probe, enter: nil)
+      entry = enter || entry_point(binary) || symbol_addr(binary, "main")
+      return nil unless entry
+
+      run(binary, probe) do |dbg|
+        landed = nil
+        dbg.bpx(entry, true) do
+          ret = safe_mem(dbg, dbg.sp, 8)
+          target = ret&.unpack1("Q<")
+          dbg.bpx(target, true) { landed = scan_run(dbg, probe) } if target
+        end
+        14.times do
+          break if landed || !alive?(dbg)
+
+          dbg.continue_wait
+        end
+        landed
+      end
+    end
+
+    # 3b. Leak provenance. Run the target (benign input), capture its
+    # stdout, and classify every pointer-shaped value it printed by the
+    # runtime region it falls in - NOT by any symbol name. Returns a list
+    # of {value:, region:} where region is :stack/:libc/:heap/:pie/
+    # :unknown. The classification is an observation: the leaked bits are
+    # compared to the live map.
+    def leaks(binary, input = "")
+      entry = symbol_addr(binary, "main") || entry_point(binary)
+      return [] unless entry
+
+      run(binary, input, capture_stdout: true) do |dbg, stdout|
+        dbg.bpx(entry, true)
+        dbg.continue_wait
+        map = build_map(dbg, binary)
+        # run to exit so every byte the program prints is in the pipe,
+        # then read it (deterministic: no race with a fixed step count)
+        40.times do
+          break unless alive?(dbg)
+
+          dbg.continue_wait
+        end
+        classify_leaks(drain(stdout), map)
+      end || []
+    end
+
+    # The target's stdout for one benign run, to its exit (best-effort):
+    # the raw bytes the program emitted in response to +input+. Used by
+    # the minimal interactive-transition observation.
+    def stdout_of(binary, input = "")
+      entry = symbol_addr(binary, "main") || entry_point(binary)
+      return nil unless entry
+
+      run(binary, input, capture_stdout: true) do |dbg, stdout|
+        dbg.bpx(entry, true)
+        dbg.continue_wait
+        20.times do
+          break unless alive?(dbg)
+
+          dbg.continue_wait
+        end
+        drain(stdout)
+      end
+    end
+
+    # --- session plumbing -------------------------------------------------
+
+    # Create and trace the target, optionally feeding +input+ on stdin and
+    # capturing its stdout, yield the debugger (and the stdout reader when
+    # captured) to the block, and always tear the process down. Returns
+    # the block value, or nil on any debugger failure.
+    def run(binary, input = nil, capture_stdout: false)
+      stdin_r, stdin_w = IO.pipe
+      stdout_r, stdout_w = capture_stdout ? IO.pipe : [nil, nil]
+      dbg = Metasm::LinDebugger.new(binary) do
+        stdin_w.close
+        $stdin.reopen(stdin_r)
+        if stdout_w
+          stdout_r.close
+          $stdout.reopen(stdout_w)
+        else
+          # a non-capturing run must not leak the target's banner onto the
+          # profiler's own stdout
+          $stdout.reopen(File::NULL, "w")
+        end
+      end
+      stdin_r.close
+      stdout_w&.close
+      stdin_w.write(input.to_s)
+      stdin_w.close
+      capture_stdout ? yield(dbg, stdout_r) : yield(dbg)
+    rescue
+      nil
+    ensure
+      # Tear the traced process down AND reap it. metasm's ptrace waitpid
+      # is process-global: a zombie left from one session makes the next
+      # session's continue_wait reap the wrong status, so a later run saw
+      # a "dead" target at its first breakpoint and read empty mappings.
+      # Reaping every child here keeps sequential sessions independent
+      # (the spec suite creates dozens in one process).
+      pid = begin
+        dbg.pid
+      rescue
+        nil
+      end
+      begin
+        dbg&.kill
+      rescue
+        nil
+      end
+      reap(pid)
+      [stdin_r, stdin_w, stdout_r, stdout_w].each { |io|
+        begin
+          io&.close
+        rescue
+          nil
+        end
+      }
+    end
+
+    def reap(pid)
+      return unless pid
+
+      begin
+        Process.kill("KILL", pid)
+      rescue
+        nil
+      end
+      begin
+        Process.waitpid(pid) # blocking: our own zombie is collected now
+      rescue
+        nil
+      end
+      # sweep any stragglers so the next session starts clean
+      loop do
+        break unless begin
+          Process.waitpid(-1, Process::WNOHANG)
+        rescue
+          nil
+        end
+      end
+    end
+
+    def entry_point(binary)
+      static = StaticOffset.offset(binary)
+      fn = static && static[:function]
+      (fn && symbol_addr(binary, fn)) || symbol_addr(binary, "main")
+    end
+
+    def symbol_addr(binary, name)
+      elf = Metasm::ELF.decode_file(binary)
+      sym = elf.symbols.find { |s| s.name == name && s.value.to_i > 0 }
+      sym&.value&.to_i
+    rescue
+      nil
+    end
+
+    def alive?(dbg)
+      dbg.state != :dead
+    rescue
+      false
+    end
+
+    def safe_mem(dbg, addr, len)
+      dbg.memory[addr, len]
+    rescue
+      nil
+    end
+
+    # The new value written over the return slot carries the input's
+    # leading bytes (the call machinery never writes the input pattern).
+    def carries_input?(value, head)
+      return false if value.empty? || head.empty?
+
+      width = [value.bytesize, head.bytesize, 8].min
+      value.byteslice(0, width) == head.byteslice(0, width)
+    end
+
+    def module_path(dbg, pc)
+      m = dbg.mappings.find { |lo, len, _p, _path| pc >= lo && pc < lo + len }
+      m && m[3]
+    rescue
+      nil
+    end
+
+    # /proc maps -> region ranges. The program image (the binary's own
+    # file-backed mappings) is labelled :pie whether or not it is actually
+    # position-independent: the region means "belongs to the program
+    # image", as opposed to libc/stack/heap.
+    def build_map(dbg, binary)
+      exe = begin
+        File.realpath(binary)
+      rescue
+        File.expand_path(binary)
+      end
+      map = {}
+      dbg.mappings.each do |lo, len, _perms, path|
+        hi = lo + len
+        key = region_key(path.to_s, exe)
+        next unless key
+
+        if map[key]
+          map[key][0] = [map[key][0], lo].min
+          map[key][1] = [map[key][1], hi].max
+        else
+          map[key] = [lo, hi]
+        end
+      end
+      map
+    rescue
+      {}
+    end
+
+    # Region label from the /proc maps path. The program image is matched
+    # by EXACT path (not a basename substring: a binary named "libc_demo"
+    # must not be mistaken for the C library), and libc by its real shared
+    # object name, so the classification is by what the loader mapped,
+    # never by a coincidence in the target's filename.
+    def region_key(path, exe)
+      return :stack if path == "[stack]"
+      return :heap if path == "[heap]"
+      return :libc if path =~ %r{/libc[-.]} || File.basename(path).start_with?("libc.so")
+      return :pie if path == exe
+
+      nil
+    end
+
+    def classify_address(map, value)
+      map.each { |region, (lo, hi)| return region if lo && value >= lo && value < hi }
+      :unknown
+    end
+
+    def classify_leaks(text, map)
+      text.to_s.scan(/0x[0-9a-f]{4,}/i).map do |hex|
+        value = hex.to_i(16)
+        {value: value, region: classify_address(map, value)}
+      end.uniq
+    end
+
+    # The longest contiguous run, anywhere on the stack, of bytes matching
+    # the probe prefix: the bytes the input path let through.
+    def scan_run(dbg, probe)
+      probe = probe.to_s.b
+      return 0 if probe.empty?
+
+      sp = dbg.sp
+      region = dbg.mappings.find { |lo, len, _p, path| path == "[stack]" || (sp >= lo && sp < lo + len) }
+      return 0 unless region
+
+      data = safe_mem(dbg, region[0], region[1])
+      return 0 unless data
+
+      head = probe.byteslice(0, [8, probe.bytesize].min)
+      best = 0
+      from = 0
+      while (idx = data.index(head, from))
+        run = 0
+        run += 1 while idx + run < data.bytesize && data.getbyte(idx + run) == probe.getbyte(run % probe.bytesize)
+        best = run if run > best
+        from = idx + 1
+      end
+      best
+    rescue
+      0
+    end
+
+    def drain(io)
+      return "" unless io
+
+      buf = +""
+      loop do
+        chunk = io.read_nonblock(4096)
+        buf << chunk
+      rescue
+        break
+      end
+      buf
+    end
+  end
+end
