@@ -32,7 +32,11 @@ module Augure
       "input_max_len" => 1, "input_badchar" => 1, "leak_region" => 1,
       "write_site" => 1, "observed_transition" => 1,
       # typed failure of an attempt, emitted by the consumer: (tech, reason)
-      "observed_outcome" => 2
+      "observed_outcome" => 2,
+      # libc symbol offset from an EXTERNAL libc database, one row per
+      # (symbol, glibc_minor): libc_offset("system", 36, <offset>). Read it
+      # with glibc_minor(36) (docs/reference.md, "libc_offset").
+      "libc_offset" => 3
     }.freeze
 
     STRING_TYPES = {
@@ -50,8 +54,24 @@ module Augure
       # --- dynamic-analysis observed facts (profiler dynamic layer) ---
       "input_max_len" => %w[integer],
       "input_badchar" => %w[integer],
-      "observed_outcome" => %w[string string]
+      "observed_outcome" => %w[string string],
+      "libc_offset" => %w[string integer integer]
     }.freeze
+
+    # libc_offset provenance. The offsets come from a documented external
+    # libc database (a distro libc build, indexed by glibc minor), never
+    # from an evaluation target and never from the LLM suggest path. The
+    # symbol set is closed to generic libc API names; an offset beyond a
+    # libc image is garbage.
+    LIBC_OFFSET_SYMBOLS = %w[
+      system execve execv puts printf read write open openat mprotect mmap
+      malloc free calloc realloc setcontext gets fgets strcpy memcpy
+      binsh __libc_start_main
+    ].freeze
+    LIBC_OFFSET_MAX = 1 << 28
+    # Predicates a suggested (LLM) fact may never carry: the weaker
+    # provenance class cannot supply a database value.
+    DATABASE_ONLY = %w[libc_offset].freeze
 
     # Closed value domains: a typo'd atom ("ture", "maybe") would parse,
     # disable the closed-world default, and every rule of the predicate
@@ -222,6 +242,8 @@ module Augure
         raise MalformedFact, "#{name}: value #{args.first.inspect} is outside the value domain #{domain.inspect}"
       end
 
+      check_libc_offset(args, source) if name == "libc_offset"
+
       # the atom grammar is the load-bearing wall: a symbol name from an
       # untrusted binary (win_symbol) or a version string from a hostile
       # banner (software_version) must not carry quotes, backslashes,
@@ -298,6 +320,18 @@ module Augure
         raise e.class, "line #{lineno}: #{e.message.sub(/\Aline \d+: /, "")}"
       end
       [name, args]
+    end
+
+    def check_libc_offset(args, source)
+      raise MalformedFact, "libc_offset: a suggested fact cannot carry a libc database value" if source == :suggested
+
+      symbol, minor, offset = args
+      unless LIBC_OFFSET_SYMBOLS.include?(symbol)
+        raise MalformedFact, "libc_offset: symbol #{symbol.inspect} is outside the generic libc vocabulary " \
+                             "#{LIBC_OFFSET_SYMBOLS.inspect}"
+      end
+      raise MalformedFact, "libc_offset: glibc minor must be >= 0" if minor.negative?
+      raise MalformedFact, "libc_offset: offset must be in 0...#{LIBC_OFFSET_MAX}" unless offset.between?(0, LIBC_OFFSET_MAX - 1)
     end
 
     def consume(line, lineno, source: :measured)

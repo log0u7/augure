@@ -113,6 +113,7 @@ libc function name on purpose (the engine matches hints by regex).
 | `libc_present` | 1 | string | libc known/version pinned |
 | `allocator` | 1 | string | `tcache`, `ptmalloc2`, `dlmalloc` |
 | `glibc_minor` | 1 | integer | glibc minor version |
+| `libc_offset` | 3 | string, integer, integer | a libc symbol's offset in the libc image of one glibc minor: `libc_offset("system", 36, OFFSET)`; see [libc_offset](#libc_offset) |
 | `return_addr_filtered` | 1 | string | return addresses constrained (stack6-style) |
 | `got_overwrite_target` | 1 | string | GOT overwrite viable |
 | `function_pointer_on_heap` | 1 | string | heap function pointer |
@@ -128,6 +129,29 @@ libc function name on purpose (the engine matches hints by regex).
 | `software_version` | 1 | string | remote product + version (from the scan) |
 | `remote` | 1 | string | the facts describe a remote service, not a local ELF |
 | `verified` | 1 | string | `"remote"` = validated by a differential probe: the remote faults like the local model |
+
+### libc_offset
+
+`libc_offset(symbol, glibc_minor, offset)` carries one row of an
+external libc database: the offset of `symbol` from the libc base for the
+libc build of that glibc minor. A `ret2libc` consumer (Lictor) reads it
+together with `glibc_minor(N)`: select the rows whose second argument
+equals the fact's `N`, then compute `libc_base = leaked_address - offset`
+and `target = libc_base + offset(other symbol)`. The base itself comes
+from the run's leak, never from this fact (in-module PIE anchoring stays
+fact-driven elsewhere and is not duplicated here).
+
+Provenance rules, enforced by the parser:
+
+- offsets come from a documented external libc database (a distro libc
+  build indexed by glibc minor), never from an evaluation target;
+- a `// suggested` fact or the suggest merge path is REFUSED for this
+  predicate (an LLM cannot supply a database value);
+- `symbol` is a closed generic libc vocabulary
+  (`Facts::LIBC_OFFSET_SYMBOLS`); `offset` is in `0...2**28`.
+
+Specs use synthetic example offsets only. No offset is ever fitted to a
+held-out target.
 
 Defaults (closed world): absent `nx` = `"true"`, absent `pie` = `"true"`,
 absent `canary` = `"false"`.

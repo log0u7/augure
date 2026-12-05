@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- facts: `libc_offset(symbol, glibc_minor, offset)`, a closed-schema fact
+  carrying a libc symbol offset from an external libc database, read
+  with `glibc_minor`. Generic libc symbol vocabulary, bounded offset,
+  never accepted from the suggest path (database provenance only).
 - profiler: broader static sink detection (`SinkScan`). Every PLT call
   site of `gets`/`strcat`/`sprintf`/`vsprintf`, `memcpy`/`memmove` and
   `read` (runtime vs constant length), `malloc`/`calloc`/`realloc`/`free`,
