@@ -1,0 +1,8 @@
+// ret2plt_leak: a stack overflow, NX on, PIE on, puts() imported, register control
+nx("true").
+pie("true").
+canary("false").
+relro("full").
+plt("puts").
+vuln_hint("unsafe_func:gets").
+gadget("pop_rdi_ret", 4198611).

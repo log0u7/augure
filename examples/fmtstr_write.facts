@@ -1,0 +1,7 @@
+// fmtstr_write: a format-string vulnerability (NX-independent)
+nx("true").
+pie("false").
+canary("false").
+relro("full").
+plt("printf").
+vuln_hint("unsafe_func:printf").

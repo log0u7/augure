@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- examples: `examples/` holds nineteen replayable, synthetic fact files, one
+  per technique family Augure decides (sixteen built-in, three from the
+  shipped packs), an `examples.json` manifest of the expected decisions,
+  `examples/replay.rb` (runs the real CLI, prints facts then decision,
+  exits non-zero on drift) and an index in `examples/README.md`.
+  `spec/examples_spec.rb` replays them in the suite and refuses a facts file
+  that duplicates a corpus entry.
 - weighted facts ("ProbLog light", N1): an optional per-fact confidence in
   [0.0, 1.0] (`Facts#add(..., confidence:)`, `// confidence=0.6` marker),
   metadata on the fact instance with no schema or arity change. It

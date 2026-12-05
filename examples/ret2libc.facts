@@ -1,0 +1,8 @@
+// ret2libc: a stack overflow, NX on, the libc is known, system() is not imported
+nx("true").
+pie("false").
+canary("false").
+relro("partial").
+plt("gets").
+libc_present("true").
+vuln_hint("unsafe_func:gets").

@@ -1,0 +1,10 @@
+// rop: a stack overflow, NX on, register control and a write primitive
+nx("true").
+pie("false").
+canary("false").
+relro("partial").
+plt("gets").
+gadget("pop_rdi_ret", 4198611).
+gadget("pop_rsi_ret", 4198609).
+gadget("mov_store", 4198500).
+vuln_hint("unsafe_func:gets").

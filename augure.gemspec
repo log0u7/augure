@@ -28,7 +28,7 @@ Gem::Specification.new do |spec|
   spec.files = Dir.chdir(__dir__) do
     Dir.glob("lib/**/*.{rb,json}") +
       Dir.glob("packs/*.yml") +
-      Dir.glob("examples/**/*.{facts,md}") +
+      Dir.glob("examples/**/*.{facts,md,json,rb}") +
       Dir.glob("docs/**/*.md").grep_v(%r{\Adocs/art/}) +
       %w[LICENSE README.md CHANGELOG.md SECURITY.md exe/augure exe/augure-benchmark]
   end

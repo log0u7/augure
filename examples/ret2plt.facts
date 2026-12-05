@@ -1,0 +1,8 @@
+// ret2plt: a stack overflow, NX on, no PIE, system() already imported
+nx("true").
+pie("false").
+canary("false").
+relro("partial").
+plt("system").
+plt("gets").
+vuln_hint("unsafe_func:gets").

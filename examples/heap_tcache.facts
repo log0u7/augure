@@ -1,0 +1,4 @@
+// heap_tcache: a heap vulnerability on a tcache allocator
+vuln("heap").
+allocator("tcache").
+glibc_minor(31).

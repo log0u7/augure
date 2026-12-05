@@ -1,0 +1,177 @@
+{
+  "seed": 1,
+  "examples": [
+    {
+      "family": "ret2func",
+      "facts": "ret2func.facts",
+      "packs": false,
+      "selected": "ret2func",
+      "applicable": [
+        "ret2func"
+      ]
+    },
+    {
+      "family": "ret2plt",
+      "facts": "ret2plt.facts",
+      "packs": false,
+      "selected": "ret2plt",
+      "applicable": [
+        "ret2plt"
+      ]
+    },
+    {
+      "family": "ret2libc",
+      "facts": "ret2libc.facts",
+      "packs": false,
+      "selected": "ret2libc",
+      "applicable": [
+        "ret2libc"
+      ]
+    },
+    {
+      "family": "rop",
+      "facts": "rop.facts",
+      "packs": false,
+      "selected": "rop",
+      "applicable": [
+        "rop"
+      ]
+    },
+    {
+      "family": "srop",
+      "facts": "srop.facts",
+      "packs": false,
+      "selected": "srop",
+      "applicable": [
+        "srop"
+      ]
+    },
+    {
+      "family": "ret2csu",
+      "facts": "ret2csu.facts",
+      "packs": false,
+      "selected": "ret2csu",
+      "applicable": [
+        "ret2csu"
+      ]
+    },
+    {
+      "family": "stack_pivot",
+      "facts": "stack_pivot.facts",
+      "packs": false,
+      "selected": "stack_pivot",
+      "applicable": [
+        "stack_pivot"
+      ]
+    },
+    {
+      "family": "shellcode",
+      "facts": "shellcode.facts",
+      "packs": false,
+      "selected": "shellcode",
+      "applicable": [
+        "shellcode"
+      ]
+    },
+    {
+      "family": "ret2dlresolve",
+      "facts": "ret2dlresolve.facts",
+      "packs": false,
+      "selected": "ret2dlresolve",
+      "applicable": [
+        "ret2dlresolve"
+      ]
+    },
+    {
+      "family": "ret2plt_leak",
+      "facts": "ret2plt_leak.facts",
+      "packs": false,
+      "selected": "ret2plt_leak",
+      "applicable": [
+        "ret2plt_leak"
+      ]
+    },
+    {
+      "family": "fmtstr_write",
+      "facts": "fmtstr_write.facts",
+      "packs": false,
+      "selected": "fmtstr_write",
+      "applicable": [
+        "fmtstr_write"
+      ]
+    },
+    {
+      "family": "fmtstr_leak",
+      "facts": "fmtstr_leak.facts",
+      "packs": false,
+      "selected": "fmtstr_leak",
+      "applicable": [
+        "fmtstr_leak",
+        "fmtstr_write"
+      ]
+    },
+    {
+      "family": "got_overwrite",
+      "facts": "got_overwrite.facts",
+      "packs": false,
+      "selected": "got_overwrite",
+      "applicable": [
+        "got_overwrite"
+      ]
+    },
+    {
+      "family": "heap_tcache",
+      "facts": "heap_tcache.facts",
+      "packs": false,
+      "selected": "heap_tcache",
+      "applicable": [
+        "heap_tcache"
+      ]
+    },
+    {
+      "family": "heap_fastbin",
+      "facts": "heap_fastbin.facts",
+      "packs": false,
+      "selected": "heap_fastbin",
+      "applicable": [
+        "heap_fastbin"
+      ]
+    },
+    {
+      "family": "heap_overwrite",
+      "facts": "heap_overwrite.facts",
+      "packs": false,
+      "selected": "heap_overwrite",
+      "applicable": [
+        "heap_overwrite"
+      ]
+    },
+    {
+      "family": "orw",
+      "facts": "orw.facts",
+      "packs": true,
+      "selected": "orw",
+      "applicable": [
+        "orw"
+      ]
+    },
+    {
+      "family": "ret2vdso",
+      "facts": "ret2vdso.facts",
+      "packs": true,
+      "selected": "ret2vdso",
+      "applicable": [
+        "ret2vdso"
+      ]
+    },
+    {
+      "family": "uaf_tcache",
+      "facts": "uaf_tcache.facts",
+      "packs": true,
+      "selected": "uaf_tcache",
+      "applicable": [
+        "uaf_tcache"
+      ]
+    }
+  ]
+}
