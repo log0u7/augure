@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- constraints: honest proof strength. A solver `sat` on a symbolic value
+  (`word`/`addr`/`value`/`length` null) is now `unknown`, not `proven`
+  (`unsat` stays `refuted`); `offset_arith` without `base_align` is
+  `arithmetic-only` (trivially satisfiable, solver not consulted). New
+  pure `Constraints.label`, `.symbolic?`, `.trivially_satisfiable?`.
+  CONTRACT-constraints.md section 4 rules 4-5 (Lictor must mirror).
+
 ### Added
 
 - profiler: broader static sink detection (`SinkScan`). Every PLT call

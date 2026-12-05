@@ -297,6 +297,17 @@ it is decisive. The registry returns `{kind, status, feasible}`:
 | `unknown` | `nil` | solver timed out / answered garbage, OR no solver and the value is symbolic |
 | `arithmetic-only` | `true`/`false` | no solver; the Ruby fast path decided it |
 
+**Proof strength follows value concreteness.** A solver `sat` is
+`proven` only when the value the constraint is about is concrete; on a
+symbolic (`null`) value `sat` maps to `unknown` (some assignment works,
+which says nothing about the value a build will carry), while `unsat`
+stays `refuted` (no assignment works). `offset_arith` without
+`base_align` is trivially satisfiable: it is `arithmetic-only` true and
+never reaches the solver; give `base_align` for a decisive answer.
+`Constraints.label(c, verdict)` is the pure verdict-to-status mapping,
+`Constraints.symbolic?(c)` and `.trivially_satisfiable?(c)` expose the
+two predicates.
+
 **Nothing is `proven` without a solver verdict** (ADR 0004). The
 arithmetic path can agree with a solver, but it is reported
 `arithmetic-only`, never `proven`; `unknown` is never a silent pass.
