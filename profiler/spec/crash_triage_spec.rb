@@ -56,8 +56,10 @@ RSpec.describe AugureProfiler::ObservedFacts, ".triage_crash" do
       expect(result[:access]).to eq(:write)
       expect(result[:region]).to eq(:heap)
       expect(trail.observed?("vuln", "heap_overflow")).to be true
-      expect(trail.facts.rel("write_site")).to eq([["libc"]])
-      expect(trail.facts.rel("crash_site")).to eq([["libc"]])
+      # the faulting store is in the program's own loop (a plain byte
+      # write), so the site is the image - as in heap_over_read below.
+      expect(trail.facts.rel("write_site")).to eq([["image"]])
+      expect(trail.facts.rel("crash_site")).to eq([["image"]])
     end
 
     it "records oob_read, with no write_site, for a read fault off the end of the heap" do

@@ -471,12 +471,16 @@ module ProfilerBinaryBuilder
     C
   end
 
-  # memset past a 32-byte heap object for `len` bytes: a big length runs
-  # off the end of the [heap] mapping (a write fault just past it).
+  # byte-wise write past a 32-byte heap object for `len` bytes: a big
+  # length runs off the end of the [heap] mapping (a write fault just
+  # past it). A plain `volatile` byte store (not memset) so the faulting
+  # instruction is a simple `mov byte ptr [reg], imm` the tracer decodes
+  # as a write on any CPU - glibc's SIMD memset lowers to stores whose
+  # decoding is microarchitecture-dependent (mirrors heap_over_read).
   def heap_run_off(dir = Dir.mktmpdir("augure_hrun"))
     crash_fixture(dir, "heap_run_off", length_program(<<~C))
-      char *p = malloc(32);
-      memset(p, 'A', len);
+      volatile char *p = malloc(32);
+      for (long i = 0; i < len; i++) p[i] = 'A';
       return p[0];
     C
   end
@@ -519,14 +523,16 @@ module ProfilerBinaryBuilder
     C
   end
 
-  # memset past a 16-byte stack buffer for `len` bytes: a big length
-  # runs off the top of the [stack] mapping (a write fault just past
-  # it). No vuln function with a measurable frame, no input-carrying
-  # return-slot write: it must NOT be called sof.
+  # byte-wise write past a 16-byte stack buffer for `len` bytes: a big
+  # length runs off the top of the [stack] mapping (a write fault just
+  # past it). A plain `volatile` byte store (not memset) so the faulting
+  # instruction decodes as a write on any CPU (see heap_run_off). No vuln
+  # function with a measurable frame, no input-carrying return-slot
+  # write: it must NOT be called sof.
   def stack_run_off(dir = Dir.mktmpdir("augure_srun"))
     crash_fixture(dir, "stack_run_off", length_program(<<~C))
-      char b[16];
-      memset(b, 'A', len);
+      volatile char b[16];
+      for (long i = 0; i < len; i++) b[i] = 'A';
       return b[0];
     C
   end
