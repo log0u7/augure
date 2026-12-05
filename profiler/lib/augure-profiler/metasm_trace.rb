@@ -161,6 +161,36 @@ module AugureProfiler
       end
     end
 
+    # 4. Fault observation. Run the target on +input+ to its first access
+    # violation and describe the fault from what the kernel and the
+    # debugger saw: the faulting address and si_code (siginfo), the
+    # access KIND decoded from the faulting instruction against that
+    # address (never from the signal alone: x86 reports no read/write
+    # bit), and the address's region against the live map. Returns
+    # {si_code:, fault_addr:, access:, region:, module:} (access/region
+    # nil when they cannot be established), or nil when the run does not
+    # fault. The input must fit the stdin pipe buffer: the debugger
+    # writes it before the target reads.
+    CRASH_INPUT_MAX = 60_000
+
+    def crash_profile(binary, input)
+      return nil if input.to_s.bytesize > CRASH_INPUT_MAX
+
+      run(binary, input) do |dbg|
+        fault = nil
+        32.times do
+          break unless alive?(dbg)
+
+          dbg.continue_wait
+          if dbg.info.to_s.include?("access violation")
+            fault = describe_fault(dbg, binary)
+            break
+          end
+        end
+        fault
+      end
+    end
+
     # --- session plumbing -------------------------------------------------
 
     # Create and trace the target, optionally feeding +input+ on stdin and
@@ -181,6 +211,9 @@ module AugureProfiler
           # profiler's own stdout
           $stdout.reopen(File::NULL, "w")
         end
+        # glibc abort messages (and the like) belong to the observation,
+        # not to the profiler's own terminal
+        $stderr.reopen(File::NULL, "w")
       end
       stdin_r.close
       stdout_w&.close
@@ -249,6 +282,92 @@ module AugureProfiler
       elf = Metasm::ELF.decode_file(binary)
       sym = elf.symbols.find { |s| s.name == name && s.value.to_i > 0 }
       sym&.value&.to_i
+    rescue
+      nil
+    end
+
+    # --- fault decoding ---------------------------------------------------
+
+    SEGV_MAPERR = 1 # si_code: the address is not mapped at all
+    PAGE = 4096
+
+    # Memory-destination mnemonics (the operand at index 0 is WRITTEN)
+    # and memory-source ones (index 0 is only read). Anything outside
+    # both lists is left undecided: an unknown access kind is nil, and
+    # the triage records nothing for it.
+    WRITE_DEST = /\A(v?mov\w*|add|sub|and|or|xor|adc|sbb|inc|dec|neg|not|sh[lr]|sa[lr]|ro[lr]|xchg|xadd|cmpxchg\w*|set\w+|pop|stos\w*)\z/
+    READ_DEST = /\A(cmp|test|bt|push|jmp|call|v?u?comis\w+|v?ptest|prefetch\w*|mul|imul|div|idiv)\z/
+
+    def describe_fault(dbg, binary)
+      dbg.ptrace.pid = dbg.tid
+      si = dbg.ptrace.getsiginfo
+      addr = si.si_addr.to_i
+      pc = dbg.pc
+      {
+        si_code: si.si_code.to_i,
+        fault_addr: addr,
+        access: access_kind(dbg, pc, addr),
+        region: fault_region(build_map(dbg, binary), addr),
+        module: module_path(dbg, pc)
+      }
+    rescue
+      nil
+    end
+
+    # The region whose mapping ends exactly where the fault begins: the
+    # fault address lies in the page just past a mapped stack or heap,
+    # i.e. the access ran OFF the end of that region (a pointer the
+    # attacker merely controls lands nowhere near an edge).
+    def fault_region(map, addr)
+      %i[heap stack].find do |region|
+        lo, hi = map[region]
+        lo && addr >= hi && addr < hi + PAGE
+      end
+    end
+
+    # :read / :write / nil. Decodes the faulting instruction and matches
+    # its memory operand (or the rdi/rsi string pointers) to the
+    # faulting address.
+    def access_kind(dbg, pc, fault_addr)
+      di = dbg.disassembler.disassemble_instruction(pc)
+      ins = di&.instruction
+      return nil unless ins
+
+      op = ins.opname.to_s
+      return string_access(dbg, op, fault_addr) if ins.args.empty?
+
+      ins.args.each_with_index do |arg, idx|
+        next unless arg.respond_to?(:symbolic)
+
+        ea = effective_address(dbg, arg.symbolic(di))
+        next unless ea && fault_addr >= ea && fault_addr < ea + 64
+
+        return :write if idx.zero? && WRITE_DEST.match?(op)
+        return :read if idx.zero? && READ_DEST.match?(op)
+        return :read if idx.positive? && !op.match?(/\Axchg|\Axadd/)
+      end
+      nil
+    end
+
+    # string ops carry no explicit operand: stos writes [rdi], lods/scas
+    # read the accumulator side, movs/cmps both - the fault address says
+    # which pointer was bad.
+    def string_access(dbg, op, fault_addr)
+      near = ->(reg) { (v = dbg.get_reg_value(reg)) && fault_addr >= v && fault_addr < v + 8 }
+      case op
+      when /\Astos/ then :write
+      when /\A(lods|scas)/ then :read
+      when /\Amovs[bwdq]?\z/, /\Acmps/
+        return :write if op.start_with?("movs") && near.call(:rdi)
+
+        (near.call(:rsi) || near.call(:rdi)) ? :read : nil
+      end
+    end
+
+    def effective_address(dbg, sym)
+      return nil unless sym.respond_to?(:pointer)
+
+      dbg.resolve_expr(sym.pointer).to_i
     rescue
       nil
     end

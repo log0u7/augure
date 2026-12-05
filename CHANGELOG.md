@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- profiler: richer observed crash triage (`ObservedFacts.triage_crash`).
+  A crash is classified into a `vuln` class only from observation, in
+  order: a proven input-carrying return-slot write (`sof`); an
+  unambiguous glibc abort message (`double_free`, `heap_overflow`); a
+  traced fault whose access kind (decoded from the faulting instruction
+  against the siginfo address) and region (the fault lies just past the
+  heap/stack mapping) were established (`heap_overflow`, `oob_read`,
+  `oob_write`). Ambiguous aborts (`double free or corruption (out)`,
+  `invalid pointer`) record nothing. `uaf`, `off_by_one`, `int_overflow`,
+  `type_confusion`, `uninit` are not observed by any layer yet.
 - `vuln` is now a closed value domain (`sof fmtstr heap uaf heap_overflow
   double_free oob_read oob_write off_by_one int_overflow type_confusion
   uninit`): a typo'd class fails loudly instead of silently matching no

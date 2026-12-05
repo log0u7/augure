@@ -71,7 +71,7 @@ module AugureProfiler
       ObservedFacts.observe_leaks(trail, @path)
       ObservedFacts.observe_channel(trail, @path)
       if crash_input
-        ObservedFacts.qualify_crash(trail, @path, crash_input)
+        ObservedFacts.triage_crash(trail, @path, crash_input)
       elsif fuzz
         ObservedFacts.discover_and_qualify(trail, @path)
       end

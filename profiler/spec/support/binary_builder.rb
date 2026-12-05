@@ -367,6 +367,121 @@ module ProfilerBinaryBuilder
     build(src, bin, ["-no-pie", "-g"])
   end
 
+  # --- crash-class fixtures (V4) -------------------------------------
+  # Each one really commits the named memory error when fed the matching
+  # input, so the tracer / the C runtime observes it for real. The
+  # length-driven ones read a decimal LENGTH from stdin (a short input,
+  # well under the pipe buffer) and then run `len` bytes through a
+  # 16/24/32-byte object: a length-prefixed copy with no bound check.
+
+  # free() twice on the same chunk when the first stdin byte is "d":
+  # glibc's tcache aborts with "free(): double free detected in tcache 2".
+  def double_free(dir = Dir.mktmpdir("augure_dfree"))
+    crash_fixture(dir, "double_free", <<~C)
+      #include <stdlib.h>
+      #include <unistd.h>
+      int main(void) {
+        char c;
+        if (read(0, &c, 1) < 1) return 1;
+        char *p = malloc(32);
+        free(p);
+        if (c == 'd') free(p);
+        return 0;
+      }
+    C
+  end
+
+  # memset past a 32-byte heap object for `len` bytes: a big length runs
+  # off the end of the [heap] mapping (a write fault just past it).
+  def heap_run_off(dir = Dir.mktmpdir("augure_hrun"))
+    crash_fixture(dir, "heap_run_off", length_program(<<~C))
+      char *p = malloc(32);
+      memset(p, 'A', len);
+      return p[0];
+    C
+  end
+
+  # byte-wise read past a 32-byte heap object: a read fault just past
+  # the end of the [heap] mapping.
+  def heap_over_read(dir = Dir.mktmpdir("augure_hread"))
+    crash_fixture(dir, "heap_over_read", length_program(<<~C))
+      volatile char *p = malloc(32);
+      volatile int s = 0;
+      for (long i = 0; i < len; i++) s += p[i];
+      return s;
+    C
+  end
+
+  # a short overflow of a 24-byte chunk that smashes the top chunk's
+  # size field: the next large malloc aborts with
+  # "malloc(): corrupted top size".
+  def heap_top_smash(dir = Dir.mktmpdir("augure_htop"))
+    crash_fixture(dir, "heap_top_smash", length_program(<<~C))
+      char *p = malloc(24);
+      memset(p, 'A', len);
+      char *q = malloc(2000);
+      return q != 0;
+    C
+  end
+
+  # a short overflow that corrupts the NEXT chunk's header, then frees
+  # it: glibc aborts with "double free or corruption (out)" - a message
+  # that does NOT distinguish a double free from header corruption, so
+  # the triage must leave it unclassified.
+  def heap_ambiguous_abort(dir = Dir.mktmpdir("augure_hamb"))
+    crash_fixture(dir, "heap_ambiguous_abort", length_program(<<~C))
+      char *p = malloc(24);
+      char *q = malloc(24);
+      char *r = malloc(24);
+      memset(p, 'A', len);
+      free(q);
+      return r != 0;
+    C
+  end
+
+  # memset past a 16-byte stack buffer for `len` bytes: a big length
+  # runs off the top of the [stack] mapping (a write fault just past
+  # it). No vuln function with a measurable frame, no input-carrying
+  # return-slot write: it must NOT be called sof.
+  def stack_run_off(dir = Dir.mktmpdir("augure_srun"))
+    crash_fixture(dir, "stack_run_off", length_program(<<~C))
+      char b[16];
+      memset(b, 'A', len);
+      return b[0];
+    C
+  end
+
+  # byte-wise read past a 16-byte stack buffer: a read fault just past
+  # the top of the [stack] mapping.
+  def stack_over_read(dir = Dir.mktmpdir("augure_sread"))
+    crash_fixture(dir, "stack_over_read", length_program(<<~C))
+      volatile char b[16];
+      volatile int s = 0;
+      for (long i = 0; i < len; i++) s += b[i];
+      return s;
+    C
+  end
+
+  def length_program(body)
+    <<~C
+      #include <stdlib.h>
+      #include <string.h>
+      #include <unistd.h>
+      int main(void) {
+        char in[16] = {0};
+        if (read(0, in, 15) < 1) return 1;
+        long len = atol(in);
+        #{body.gsub("\n", "\n  ").strip}
+      }
+    C
+  end
+
+  def crash_fixture(dir, name, source)
+    src = File.join(dir, "#{name}.c")
+    File.write(src, source)
+    build(src, File.join(dir, name), ["-no-pie", "-g"])
+  end
+
   def build(src, bin, extra)
     _out, err, status = Open3.capture3("gcc", src, "-o", bin,
       "-fno-stack-protector", "-O0", *extra)

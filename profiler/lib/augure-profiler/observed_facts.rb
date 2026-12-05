@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "open3"
+
 module AugureProfiler
   # Turns runtime OBSERVATIONS into facts with :observed provenance, on a
   # Provenance::Trail. The division of labour of the whole dynamic layer:
@@ -42,13 +44,100 @@ module AugureProfiler
       site.merge(region: label)
     end
 
-    # Run the fuzzer to discover a crashing input, then qualify the first
-    # crash. Returns {input:, site:} or nil when nothing crashed/qualified.
+    # glibc's own abort messages, mapped to a vuln class ONLY when the
+    # message is unambiguous. "double free or corruption (out)" and
+    # "(!prev)" are printed for header corruption AND double frees alike,
+    # "free(): invalid pointer" for any bad pointer: those are left
+    # unclassified (nil), never guessed. First match wins.
+    GLIBC_ABORTS = [
+      [/double free detected in tcache/, "double_free"],
+      [/double free or corruption \(fasttop\)/, "double_free"],
+      [/malloc\(\): corrupted top size/, "heap_overflow"],
+      [/free\(\): invalid next size/, "heap_overflow"],
+      [/corrupted size vs\. prev_size/, "heap_overflow"],
+      [/malloc\(\): (?:invalid size|mismatching next->prev_size|corrupted unsorted chunks)/, "heap_overflow"]
+    ].freeze
+
+    SIGABRT = 6
+
+    def glibc_abort_class(message)
+      GLIBC_ABORTS.each { |re, klass| return klass if re.match?(message.to_s) }
+      nil
+    end
+
+    # Run the binary on +input+ and return {message:, vuln:} when the C
+    # runtime itself aborted it (killed by SIGABRT, message on stderr).
+    # The abort signal is required so a program merely PRINTING such a
+    # sentence is not taken for a glibc observation.
+    def glibc_abort(binary, input)
+      _out, err, status = Open3.capture3({"LC_ALL" => "C"}, binary,
+        stdin_data: input.to_s.b, binmode: true, rlimit_core: 1)
+      return nil unless status.signaled? && status.termsig == SIGABRT
+
+      {message: err.to_s.lines.first.to_s.strip, vuln: glibc_abort_class(err)}
+    rescue
+      nil
+    end
+
+    # The fault classes: a MAPERR fault just past the end of the heap or
+    # stack mapping, by access kind. The heap write is the heap
+    # overflow; a stack write that was NOT proven to carry the input over
+    # the return slot is only oob_write (sof needs that proof).
+    FAULT_CLASSES = {
+      [:heap, :write] => "heap_overflow",
+      [:heap, :read] => "oob_read",
+      [:stack, :write] => "oob_write",
+      [:stack, :read] => "oob_read"
+    }.freeze
+
+    def fault_class(fault)
+      return nil unless fault && fault[:si_code] == MetasmTrace::SEGV_MAPERR
+
+      FAULT_CLASSES[[fault[:region], fault[:access]]]
+    end
+
+    # V4: classify a crashing input into a vuln CLASS, strictly from
+    # observation, strongest evidence first:
+    #   1. a proven input-carrying write over the return slot -> sof;
+    #   2. an unambiguous glibc abort message -> double_free /
+    #      heap_overflow;
+    #   3. a traced fault whose access kind and region the debugger
+    #      established -> heap_overflow / oob_read / oob_write.
+    # Anything ambiguous records NOTHING and returns nil: the signal
+    # alone never names a class. Returns {vuln:, evidence:, ...} or nil.
+    def triage_crash(trail, binary, crash_input)
+      if (site = qualify_crash(trail, binary, crash_input))
+        return {vuln: "sof", evidence: :return_slot_write, site: site}
+      end
+
+      abort = glibc_abort(binary, crash_input)
+      if abort&.dig(:vuln)
+        trail.observed("vuln", abort[:vuln])
+        trail.observed("crash_site", "libc")
+        return {vuln: abort[:vuln], evidence: :glibc_message, message: abort[:message]}
+      end
+      return nil if abort # an abort we cannot attribute: no fault to read
+
+      fault = MetasmTrace.crash_profile(binary, crash_input)
+      klass = fault_class(fault)
+      return nil unless klass
+
+      label = region_label(fault[:module], binary)
+      trail.observed("vuln", klass)
+      trail.observed("crash_site", label)
+      trail.observed("write_site", label) if fault[:access] == :write
+      {vuln: klass, evidence: :fault, access: fault[:access], region: fault[:region]}
+    end
+
+    # Run the fuzzer to discover a crashing input, then triage the first
+    # crash that classifies. Returns {input:, site:, triage:} (site is the
+    # write-site for a proven sof, else nil) or nil when nothing
+    # crashed/classified.
     def discover_and_qualify(trail, binary, inputs: 60, max_len: 256, rng: Random.new)
       crashes = Fuzzer.run(binary, inputs: inputs, max_len: max_len, rng: rng)
       crashes.each do |crash|
-        site = qualify_crash(trail, binary, crash[:input])
-        return {input: crash[:input], site: site} if site
+        triage = triage_crash(trail, binary, crash[:input])
+        return {input: crash[:input], site: triage[:site], triage: triage} if triage
       end
       nil
     end
