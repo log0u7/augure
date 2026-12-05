@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `vuln` is now a closed value domain (`sof fmtstr heap uaf heap_overflow
+  double_free oob_read oob_write off_by_one int_overflow type_confusion
+  uninit`): a typo'd class fails loudly instead of silently matching no
+  rule. The evidence each class needs is documented in `docs/reference.md`.
+
 ### Remediation (benchmark contamination, Nov 3-18 2026)
 
 Between 2026-11-03 and 2026-11-18 an LLM agent working for Brainforge

@@ -17,7 +17,7 @@ the line number. So does:
 - an **atom carrying quotes, backslashes, parens or newlines** (the
   grammar keeps the fact stream a stream).
 
-Free-form predicates (`vuln`, `vuln_hint`, `allocator`, `gadget`,
+Free-form predicates (`vuln_hint`, `allocator`, `gadget`,
 `win_symbol`, `plt`...) take any atom.
 
 ### A complete example
@@ -44,6 +44,32 @@ gadget("ret_align", 4198404).
 vuln_hint("unsafe_func:gets").
 ```
 
+### The vuln taxonomy
+
+`vuln` is a closed domain (a typo is a `MalformedFact`, not a silent
+no-match). A `vuln(...)` fact is a CLAIM about a class; what justifies
+it depends on provenance. The profiler records a class as `:observed`
+only when the dynamic tracer or the C runtime actually showed it; a
+static sink alone is a `vuln_hint` / `sink`, never a `vuln`.
+
+| Class | Evidence that justifies it |
+|---|---|
+| `sof` | stack overflow: a watchpoint on the saved return slot fired with the input's bytes (observed), or the static frame read reached it |
+| `fmtstr` | the printf-family format argument is the attacker's stack buffer (static frame read, corroborated by `fmtstr_read`) |
+| `heap` | coarse heap-corruption family, supplied by the operator (`heap` predates the finer classes below) |
+| `uaf` | use-after-free, supplied by the operator; no tracer observation yet |
+| `heap_overflow` | observed: glibc aborted on corrupted heap metadata (`malloc(): corrupted ...`, `free(): invalid next size`, `corrupted size vs. prev_size`), or a write fault landed in the heap region |
+| `double_free` | observed: glibc aborted with a `double free` message |
+| `oob_read` | observed: a read-access fault whose address lies at the edge of the stack or heap mapping (not an attacker-supplied pointer) |
+| `oob_write` | observed: a write-access fault whose address lies at the edge of the stack mapping (not a proven return-slot write: that is `sof`) |
+| `off_by_one` | reserved: needs a one-byte boundary observation |
+| `int_overflow` | reserved: needs an observed wrap of a size computation |
+| `type_confusion` | reserved: operator-supplied |
+| `uninit` | reserved: operator-supplied |
+
+Reserved classes are accepted by the schema so an operator can state them;
+no profiler layer emits them yet.
+
 ### Schema
 
 | Predicate | Arity | Arg types | Meaning |
@@ -63,7 +89,7 @@ vuln_hint("unsafe_func:gets").
 | `plt` | 1 | string | imported function name |
 | `gadget` | 2 | string, integer | gadget semantic type + address |
 | `vuln_hint` | 1 | string | profiler hint, e.g. `"unsafe_func:gets"` |
-| `vuln` | 1 | string | explicit vuln class: `sof`, `fmtstr`, `heap` |
+| `vuln` | 1 | string | vuln class, a closed domain: see [The vuln taxonomy](#the-vuln-taxonomy) |
 | `target_function` | 1 | string | win-style function present |
 | `libc_present` | 1 | string | libc known/version pinned |
 | `allocator` | 1 | string | `tcache`, `ptmalloc2`, `dlmalloc` |

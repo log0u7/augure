@@ -113,6 +113,28 @@ RSpec.describe Augure::Facts do
         .to raise_error(Augure::MalformedFact, /value domain/)
     end
 
+    describe "the closed vuln taxonomy" do
+      it "accepts every documented vuln class" do
+        expect(described_class::VALUE_DOMAINS["vuln"]).to match_array(%w[
+          sof fmtstr heap uaf heap_overflow double_free oob_read oob_write
+          off_by_one int_overflow type_confusion uninit
+        ])
+        described_class::VALUE_DOMAINS["vuln"].each do |klass|
+          f = described_class.parse("vuln(\"#{klass}\").\n")
+          expect(f.rel("vuln")).to eq([[klass]])
+        end
+      end
+
+      it "rejects a typo loudly, in the parser and in #add" do
+        expect { described_class.parse("vuln(\"stack_overflow\").\n") }
+          .to raise_error(Augure::MalformedFact, /value domain/)
+        expect { described_class.parse("vuln(\"use_after_fre\").\n") }
+          .to raise_error(Augure::MalformedFact, /value domain/)
+        expect { described_class.new.add("vuln", "dubble_free") }
+          .to raise_error(Augure::MalformedFact, /value domain/)
+      end
+    end
+
     it "parses the entire frozen CTF corpus" do
       corpus = JSON.parse(File.read(File.join(__dir__, "../../lib/augure/ctf_corpus.json")))
       entries = corpus["suites"].values.flatten

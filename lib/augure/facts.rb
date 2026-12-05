@@ -69,6 +69,13 @@ module Augure
       "has_reg_control" => %w[true false], "has_pivot_gadget" => %w[true false],
       "has_syscall_gadget" => %w[true false],
       "return_addr_filtered" => %w[true false],
+      # The vuln taxonomy (docs/reference.md, "The vuln taxonomy"). Closed:
+      # a typo'd class would parse and silently match no rule. "sof",
+      # "fmtstr", "heap" and "uaf" predate the closed domain and stay.
+      "vuln" => %w[
+        sof fmtstr heap uaf heap_overflow double_free oob_read oob_write
+        off_by_one int_overflow type_confusion uninit
+      ],
       # --- dynamic-analysis observed facts (profiler dynamic layer) ---
       "leak_region" => %w[stack libc heap pie unknown]
     }.freeze
