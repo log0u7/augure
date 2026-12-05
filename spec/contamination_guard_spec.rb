@@ -17,15 +17,17 @@ RSpec.describe "contamination guard (held-out policy)" do
   # PLT / loader vocabulary every binary shares...
   generic_names = %w[
     system puts printf fprintf sprintf snprintf read write open openat close
-    execve execv mprotect mmap setcontext gets fgets scanf strcpy strncpy
+    execve execv execvp execvpe execl execlp execle mprotect mmap setcontext
+    gets fgets scanf strcpy strncpy
     strcat stpcpy memcpy memset malloc free calloc realloc prctl exit
     __libc_start_main __stack_chk_fail fflush setvbuf alarm signal
     win binsh one_gadget vdso_syscall
   ]
-  # ...plus the public API of the documented external corpus the rules
-  # were written from (ROP Emporium, https://ropemporium.com/): these
-  # names are the challenges' own library functions, not eval targets.
-  external_corpus_names = %w[callme_one callme_two callme_three callme_ print_file ret2win foothold]
+  # ...plus one name from a documented external corpus still used as a
+  # worked build example (ROP Emporium ret2csu, https://ropemporium.com/):
+  # no rule keys on it - the decision core recognises an application
+  # objective through the generic app_objective fact, not by name.
+  external_corpus_names = %w[ret2win]
   allowed = (generic_names + external_corpus_names).to_set
 
   symbol_relations = %w[plt plt_addr got_addr sym_addr leaked_address win_symbol sink libc_offset]

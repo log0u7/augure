@@ -123,9 +123,19 @@ module Augure
           c.fact "target_function", "true"
         end
         b.rule :fam_chain_target_plt, %w[has_chain_target true],
-          source: "a PLT destination (system, print_file, callme_*, " \
-                  "ret2win, foothold) terminates the chain" do |c|
-          c.match "plt", 0, "^system$|^print_file$|^callme_|^ret2win$|^foothold"
+          source: "a libc code-exec sink in the PLT (system/exec-family) " \
+                  "terminates the chain" do |c|
+          c.match "plt", 0, "^system$|^execve$|^execv$|^execvp$|^execvpe$|^execl$|^execlp$|^execle$"
+        end
+        # A non-libc, application-defined function reachable through the
+        # PLT is a callable objective (the profiler emits app_objective
+        # when an import resolves outside the standard C library): a chain
+        # can set its arguments and call it, whatever it is named. This is
+        # the provenance-agnostic terminus - it fires the same on a public
+        # challenge's documented win function and on a private target's.
+        b.rule :fam_chain_target_app_objective, %w[has_chain_target true],
+          source: "a non-libc application objective in the PLT terminates the chain" do |c|
+          c.fact "app_objective", "true"
         end
         b.rule :enough_from_reg, %w[enough_gadgets true],
           source: "register control alone sustains a ROP chain" do |c|

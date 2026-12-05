@@ -104,11 +104,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - rules: `fam_chain_target_plt` matched its PLT destinations as unanchored
-  substrings, so any import containing `system` (`filesystem_init`) or
-  `ret2win` counted as a chain terminus and made `rop` applicable from a
-  lone pop gadget. The names are now anchored (`^system$`, `^print_file$`,
-  `^ret2win$`, and the `callme_` / `foothold` prefixes). No corpus verdict
-  moves (33/33).
+  substrings, so any import merely containing `system` (`filesystem_init`)
+  counted as a chain terminus and made `rop` applicable from a lone pop
+  gadget. The rule now matches only anchored libc code-exec sinks
+  (`^system$`, the `exec` family); application objectives are recognised
+  through the generic `app_objective` fact (see Changed), not by name. No
+  corpus verdict moves (33/33).
 
 ### Changed
 
@@ -149,6 +150,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `arithmetic-only` (trivially satisfiable, solver not consulted). New
   pure `Constraints.label`, `.symbolic?`, `.trivially_satisfiable?`.
   CONTRACT-constraints.md section 4 rules 4-5 (Lictor must mirror).
+- engine: the ROP chain terminus is provenance-agnostic. No rule keys on a
+  challenge's objective-function names any more. `fam_chain_target_plt`
+  keeps only the generic libc code-exec sinks (`system`, the `exec`
+  family - general truths), and a new `fam_chain_target_app_objective`
+  recognises an application-defined callable through the generic
+  `app_objective` fact. The profiler emits `app_objective("true")` for any
+  PLT import that resolves outside the standard C library, so a private
+  target's objective fires the same path as a public challenge's. Corpus
+  entries that import a non-libc objective carry the fact (what a real
+  profile emits); 33/33 preserved. The held-out guard's external-corpus
+  allowlist shrinks from seven names to one (a single worked build
+  example), since no rule keys on those names. The profiler's heuristic is
+  deliberately broad (a name-set of libc/loader symbols; anything else
+  imported counts), so an import from another standard library also sets
+  the fact; the decision layer treats the resulting `rop` as a ranked
+  candidate, never a forced verdict.
+- packs: removed the `callme` technique pack - the only challenge-typed
+  pack (its rule fired solely on one challenge's three imported functions).
+  The generic `rop` technique already covers the multi-argument PLT-call
+  chain it described; the callme entry stays in the external corpus as
+  documented ground truth. 33/33 preserved.
 
 ### Added
 

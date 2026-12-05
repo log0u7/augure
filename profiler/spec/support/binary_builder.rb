@@ -146,6 +146,29 @@ module ProfilerBinaryBuilder
     bin
   end
 
+  # A binary that CALLS a function exported by a companion library, a
+  # name that is neither libc nor win/flag-shaped: an application-
+  # defined callable objective (an import resolving outside libc).
+  def importing_app_function(dir = Dir.mktmpdir("augure_appobj"))
+    lib_src = File.join(dir, "libapp.c")
+    File.write(lib_src, "int compute_token(int x) { return x + 1; }\n")
+    lib = File.join(dir, "libapp.so")
+    _o, e, s = Open3.capture3("gcc", lib_src, "-shared", "-fPIC", "-o", lib)
+    raise "lib build failed: #{e}" unless s.success?
+
+    src = File.join(dir, "caller.c")
+    File.write(src, <<~C)
+      extern int compute_token(int);
+      int main(int argc, char **argv) { return compute_token(argc); }
+    C
+    bin = File.join(dir, "caller")
+    _o, e, s = Open3.capture3("gcc", src, "-L" + dir, "-lapp", "-o", bin,
+      "-fno-stack-protector", "-no-pie", "-O0", "-Wl,-rpath," + dir)
+    raise "build failed: #{e}" unless s.success?
+
+    bin
+  end
+
   # The companion-library shape: a .so that IMPORTS the win function
   # (its PLT stub carries the win name at a stub address). The win
   # symbol heuristic must not mistake the stub for a callable target:

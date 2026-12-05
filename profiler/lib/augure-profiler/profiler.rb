@@ -37,6 +37,24 @@ module AugureProfiler
     # sprintf stays (unbounded by design).
     UNSAFE_SYMBOLS = %w[gets strcpy strcat sprintf scanf].freeze
 
+    # Standard C library / loader runtime imports. A PLT import outside
+    # this set (and not a compiler/loader-support `_`-prefixed name) is
+    # an application-defined callable objective.
+    LIBC_RUNTIME_SYMBOLS = Set.new(%w[
+      puts printf fprintf sprintf snprintf scanf __isoc99_scanf
+      __isoc99_sscanf sscanf read write open openat close lseek malloc
+      free calloc realloc memcpy memmove memset strcpy strncpy strcat
+      strncat strcmp strncmp strlen strchr strstr gets fgets fputs
+      putchar getchar atoi atol exit _exit abort setvbuf setbuf fflush
+      perror alarm signal sigaction mmap munmap mprotect fork wait
+      waitpid sleep usleep nanosleep rand srand time srandom random
+      getenv setenv system execve execv execvp execvpe execl execlp
+      execle __libc_start_main __stack_chk_fail __cxa_finalize
+      __cxa_atexit __gmon_start__ __errno_location
+      _ITM_registerTMCloneTable _ITM_deregisterTMCloneTable setcontext
+      getcontext makecontext swapcontext
+    ]).freeze
+
     ET_DYN = "DYN"
 
     def initialize(path)
@@ -194,6 +212,7 @@ module AugureProfiler
       @elf.symbols.each do |sym|
         facts.add("plt", sym.name) if plt_symbol?(sym)
       end
+      emit_app_objective(facts)
       emit_plt_addresses(facts)
       emit_sym_addresses(facts)
       names.each do |n|
@@ -315,6 +334,19 @@ module AugureProfiler
 
     def arch_index
       (@elf.header.e_class.to_s == "64") ? 0 : 1
+    end
+
+    # The decision core must break a binary regardless of provenance.
+    # Recognizing a callable objective by a generic property (a PLT
+    # import that resolves outside the standard C library) rather than
+    # by name is what makes it work on an unseen private target as well
+    # as a public challenge. Static-layer fact, emitted at most once.
+    def emit_app_objective(facts)
+      objective = @elf.symbols.any? do |sym|
+        plt_symbol?(sym) && !sym.name.start_with?("_") &&
+          !LIBC_RUNTIME_SYMBOLS.include?(sym.name)
+      end
+      facts.add("app_objective", "true") if objective
     end
 
     def plt_symbol?(sym)
