@@ -53,6 +53,9 @@ aimed lab-specific symbols).
 
 ### Added
 
+- `observed_outcome("tech","reason")` in the closed fact schema (two
+  free-text strings): the typed-failure atom a consumer emits after an
+  attempt now round-trips instead of being rejected as unknown.
 - **SMT wired as a check registry** (docs/adr/0004, supersedes the
   posture of lictor's ADR 0002 that SMT was an unwired seam). A shared,
   serializable **constraint language** (`Augure::Constraints`,

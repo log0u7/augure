@@ -30,7 +30,9 @@ module Augure
       # write_site/observed_transition: the proven overflow write locus
       # (by runtime module, generic label) and a minimal protocol step.
       "input_max_len" => 1, "input_badchar" => 1, "leak_region" => 1,
-      "write_site" => 1, "observed_transition" => 1
+      "write_site" => 1, "observed_transition" => 1,
+      # typed failure of an attempt, emitted by the consumer: (tech, reason)
+      "observed_outcome" => 2
     }.freeze
 
     STRING_TYPES = {
@@ -47,7 +49,8 @@ module Augure
       "cve" => %w[string],
       # --- dynamic-analysis observed facts (profiler dynamic layer) ---
       "input_max_len" => %w[integer],
-      "input_badchar" => %w[integer]
+      "input_badchar" => %w[integer],
+      "observed_outcome" => %w[string string]
     }.freeze
 
     # Closed value domains: a typo'd atom ("ture", "maybe") would parse,
