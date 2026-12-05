@@ -416,9 +416,68 @@ arithmetic path can agree with a solver, but it is reported
 
 ### `Augure::SmtProcess`
 
-- `.solve(smt_text, solver:, timeout: 10) -> :sat | :unsat | :unknown` (drives z3 via `-in`, cvc5 via `--lang=smt2 -`; others read stdin)
-- `.available?(solver) -> bool` - is `solver` a runnable binary (path or on `PATH`)?
-- `.find_solver(candidates = %w[z3 bitwuzla cvc5]) -> String | nil`
+- `.solve(smt_text, solver:, timeout: 10) -> :sat | :unsat | :unknown` (routes through the solver's adapter, see below)
+- `.available?(solver) -> bool` - does `solver` resolve to a backend that can run here?
+- `.find_solver(candidates = %w[z3 bitwuzla cvc5]) -> String | nil` - the first present backend; `AUGURE_SOLVER`, when set, is tried first
+
+### `Augure::Solvers` (pluggable SMT backends)
+
+The solver is behind a small adapter interface, so z3, bitwuzla, cvc5 or
+your own backend are interchangeable. An adapter answers three messages:
+
+- `#name -> String`
+- `#available? -> bool`
+- `#solve(smt_text, timeout:) -> :sat | :unsat | :unknown` (never raises:
+  a missing binary, a timeout or an unreadable answer is `:unknown`)
+
+Shipped adapters: `Solvers::Z3` (`z3 -in`), `Solvers::Bitwuzla`
+(`bitwuzla`, query on stdin), `Solvers::Cvc5` (`cvc5 --lang=smt2 -`) and
+`Solvers::Generic` (any other binary reading SMT-LIB v2 on stdin). A
+verdict is read only from a line that is exactly `sat` or `unsat`.
+
+Every place that takes a solver (`Pipeline.analyze(solver:)`,
+`Constraints.check(solver:)`, `SmtProcess.solve(solver:)`, `--solver` on the
+CLI) accepts the same values:
+
+| Value | Selects |
+|---|---|
+| `nil` (default) | no solver: the arithmetic-only path |
+| `"z3"`, `"bitwuzla"`, `"cvc5"` (or a symbol) | that backend, found on `PATH` |
+| `"/opt/cvc5/bin/cvc5"` | the backend registered for the basename, at that path |
+| `"/opt/other/solver"` | the generic adapter on that binary |
+| `:auto` (`--solver auto`) | the first available of `$AUGURE_SOLVER`, z3, bitwuzla, cvc5; none installed means arithmetic-only |
+| an adapter object | that object (anything answering the interface) |
+
+Select bitwuzla or cvc5:
+
+```sh
+augure analyze target.facts --solver bitwuzla
+augure analyze target.facts --solver cvc5
+AUGURE_SOLVER=cvc5 augure analyze target.facts --solver auto
+```
+
+```ruby
+Augure::Pipeline.analyze(facts: facts, solver: "bitwuzla")
+Augure::Constraints.check({kind: "nul_free", word: 0x4011ab}, solver: "cvc5")
+```
+
+A backend that is not installed is not an error and not a pass: the check
+falls back to the arithmetic-only path and is labelled `arithmetic-only`,
+never `proven`. Register another backend with
+`Augure::Solvers.register("yices", MyAdapter)`; `MyAdapter` can subclass
+`Solvers::ProcessAdapter` (declare `NAME` and `ARGS`) or implement the
+three messages itself.
+
+**What is validated.** The interface, the selection rules and the routing
+into the honesty labels are tested without any solver binary
+(`spec/augure/solvers_spec.rb`, a stub binary and a fake adapter). A real
+run per solver exists in the same spec and is skipped, with the reason,
+when that solver is absent: only a solver that is installed where the
+suite runs is validated by it. bitwuzla and cvc5 have the adapters and the
+documented invocations above; they have not been validated against a real
+binary here. bitwuzla targets bit-vector theories: the QF_LIA `length_fit`
+query is outside its documented scope and is expected to come back
+`:unknown`, which Augure reports as `unknown`, never as a pass.
 
 ### `Augure::Pipeline`
 

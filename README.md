@@ -123,7 +123,7 @@ result[:explain]           # => { provenance: { "ret2plt" => [{ rule:, origin:, 
 | Engine | [`Augure::Engine`](docs/reference.md#augureengine) | Forward-chaining evaluation with per-decision provenance. |
 | Constraints | [`Augure::Constraints`](docs/reference.md#constraint-language) | Shared constraint language (nul_free / badchars / alignment / width_fit / offset_arith / length_fit) -> SMT-LIB. The Augure<->Lictor contract. |
 | Verifier | [`Augure::Verifier`](docs/reference.md#augureverifier) | Arithmetic fast path + QF_BV / QF_LIA SMT-LIB emission. |
-| Solvers | [`Augure::SmtProcess`](docs/how-to-swap-solver.md) | Subprocess boundary to z3 / bitwuzla / cvc5. Timeout = `:unknown`, never a crash. |
+| Solvers | [`Augure::SmtProcess`](docs/how-to-swap-solver.md) | Pluggable adapter interface over z3 / bitwuzla / cvc5 (select by name, path or config). Timeout = `:unknown`, never a crash. |
 | Knowledge | [`Augure::KnowledgeBase`](docs/reference.md#augureknowledgebase) | 22 documented exploitation patterns; TF-IDF retrieval; Beta prior calibration. |
 | Bandit | [`Augure::Bandit`](docs/reference.md#augurebandit) | Thompson sampling over Beta posteriors, seeded and auditable. |
 | Planner | [`Augure::Mcts`](docs/reference.md#auguremcts) | Multi-step planning: a leak is worth what it unlocks. |

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- solvers: `Augure::Solvers`, a pluggable adapter interface for the SMT
+  backend (`#name`, `#available?`, `#solve(smt, timeout:)`), with adapters
+  for z3, bitwuzla and cvc5, a generic one for any stdin SMT-LIB binary,
+  `Solvers.register` for others, and selection by name, path, instance or
+  `:auto` (which honours `AUGURE_SOLVER`). `SmtProcess` keeps its API and
+  routes through it; a verdict is now read only from a line that is exactly
+  `sat` or `unsat`. The abstraction is tested without any solver binary
+  (`spec/augure/solvers_spec.rb`); the per-solver real runs skip, with a
+  reason, when the solver is absent. bitwuzla and cvc5 are pluggable and
+  documented (`docs/reference.md`), not validated against a real binary.
 - examples: `examples/` holds nineteen replayable, synthetic fact files, one
   per technique family Augure decides (sixteen built-in, three from the
   shipped packs), an `examples.json` manifest of the expected decisions,
