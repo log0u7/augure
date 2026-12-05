@@ -482,6 +482,141 @@ module ProfilerBinaryBuilder
     build(src, File.join(dir, name), ["-no-pie", "-g"])
   end
 
+  # --- static sink fixtures (V5) -------------------------------------
+  # One call to the sink, built -fno-builtin so the compiler keeps the
+  # libc call (a PLT call site the static scan can see). The data they
+  # touch is a global or an argument, never a frame buffer, so no
+  # frame-read overflow is implied: these exercise the sink scan alone.
+
+  def sink_program(name, source, dir = Dir.mktmpdir("augure_sink"))
+    src = File.join(dir, "#{name}.c")
+    File.write(src, source)
+    bin = File.join(dir, name)
+    _out, err, status = Open3.capture3("gcc", "-w", src, "-o", bin,
+      "-fno-stack-protector", "-O0", "-no-pie", "-fno-builtin")
+    raise "build failed: #{err}" unless status.success?
+
+    bin
+  end
+
+  # gets(): no length argument at all.
+  def sink_gets(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_gets", <<~C, dir)
+      char *gets(char *);
+      char g[64];
+      int main(void) { gets(g); return 0; }
+    C
+  end
+
+  def sink_strcat(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_strcat", <<~C, dir)
+      char *strcat(char *, const char *);
+      char g[64]; char h[64];
+      int main(void) { strcat(g, h); return 0; }
+    C
+  end
+
+  def sink_sprintf(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_sprintf", <<~C, dir)
+      int sprintf(char *, const char *, ...);
+      char g[64];
+      int main(int argc, char **argv) { sprintf(g, "%s", argv[0]); return 0; }
+    C
+  end
+
+  def sink_vsprintf(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_vsprintf", <<~C, dir)
+      #include <stdarg.h>
+      int vsprintf(char *, const char *, va_list);
+      char g[64];
+      int wrap(const char *f, ...) { va_list a; va_start(a, f); int r = vsprintf(g, f, a); va_end(a); return r; }
+      int main(int argc, char **argv) { return wrap("%s", argv[0]); }
+    C
+  end
+
+  # memcpy with a RUNTIME length (argc) vs a constant length.
+  def sink_memcpy_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_memcpy_var", <<~C, dir)
+      void *memcpy(void *, const void *, unsigned long);
+      char g[64]; char h[512];
+      int main(int argc, char **argv) { memcpy(g, h, (unsigned long) argc * 100); return 0; }
+    C
+  end
+
+  def sink_memcpy_constant(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_memcpy_const", <<~C, dir)
+      void *memcpy(void *, const void *, unsigned long);
+      char g[64]; char h[512];
+      int main(void) { memcpy(g, h, 16); return 0; }
+    C
+  end
+
+  def sink_memmove_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_memmove_var", <<~C, dir)
+      void *memmove(void *, const void *, unsigned long);
+      char g[64]; char h[512];
+      int main(int argc, char **argv) { memmove(g, h, (unsigned long) argc * 100); return 0; }
+    C
+  end
+
+  # read() into a fixed global buffer with a constant vs a runtime count.
+  def sink_read_variable(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_read_var", <<~C, dir)
+      long read(int, void *, unsigned long);
+      char g[64];
+      int main(int argc, char **argv) { return (int) read(0, g, (unsigned long) argc * 256); }
+    C
+  end
+
+  def sink_read_constant(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_read_const", <<~C, dir)
+      long read(int, void *, unsigned long);
+      char g[64];
+      int main(void) { return (int) read(0, g, 32); }
+    C
+  end
+
+  def sink_heap(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_heap", <<~C, dir)
+      void *malloc(unsigned long);
+      void free(void *);
+      int main(void) { char *p = malloc(32); free(p); return 0; }
+    C
+  end
+
+  # printf with a format that is NOT a literal (an argument).
+  def sink_printf_nonliteral(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_printf_nl", <<~C, dir)
+      int printf(const char *, ...);
+      int main(int argc, char **argv) { return printf(argv[1]); }
+    C
+  end
+
+  # the control: printf with a literal format is not a candidate.
+  def sink_printf_literal(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_printf_lit", <<~C, dir)
+      int printf(const char *, ...);
+      int main(int argc, char **argv) { return printf("%d %s\\n", argc, argv[0]); }
+    C
+  end
+
+  # fprintf's format is its SECOND argument: non-literal here.
+  def sink_fprintf_nonliteral(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_fprintf_nl", <<~C, dir)
+      int fprintf(void *, const char *, ...);
+      extern void *stderr;
+      int main(int argc, char **argv) { return fprintf(stderr, argv[1]); }
+    C
+  end
+
+  # the control: no dangerous call at all.
+  def sink_none(dir = Dir.mktmpdir("augure_sink"))
+    sink_program("sink_none", <<~C, dir)
+      int puts(const char *);
+      int main(void) { return puts("hello"); }
+    C
+  end
+
   def build(src, bin, extra)
     _out, err, status = Open3.capture3("gcc", src, "-o", bin,
       "-fno-stack-protector", "-O0", *extra)

@@ -70,6 +70,25 @@ static sink alone is a `vuln_hint` / `sink`, never a `vuln`.
 Reserved classes are accepted by the schema so an operator can state them;
 no profiler layer emits them yet.
 
+#### Static sink candidates
+
+The profiler's static layer also emits `vuln_hint("static_sink:<label>")`
+(provenance `:static`, weaker than an observation) for every call site
+that reaches a dangerous libc function through the PLT, classified by the
+argument setup it decodes (x86-64 only). A sink is a candidate, never a
+`vuln`: only the dynamic crash triage corroborates one. Labels carry no
+libc function name on purpose (the engine matches hints by regex).
+
+| Label | Call sites |
+|---|---|
+| `unbounded_copy` | `gets`, `strcat`, `sprintf`, `vsprintf`: no length bound |
+| `sized_copy` | `memcpy`, `memmove` whose length is not an immediate |
+| `sized_copy_const` | the same with a constant length (weaker) |
+| `fd_read` | `read` whose count is not an immediate |
+| `fd_read_const` | `read` with a constant count (weaker) |
+| `heap_alloc` / `heap_free` | `malloc`/`calloc`/`realloc` and `free`: heap presence |
+| `format_nonliteral` | a printf-family call whose format argument is not a literal |
+
 ### Schema
 
 | Predicate | Arity | Arg types | Meaning |

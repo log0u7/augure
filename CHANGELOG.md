@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- profiler: broader static sink detection (`SinkScan`). Every PLT call
+  site of `gets`/`strcat`/`sprintf`/`vsprintf`, `memcpy`/`memmove` and
+  `read` (runtime vs constant length), `malloc`/`calloc`/`realloc`/`free`,
+  and printf-family calls with a non-literal format becomes a
+  `vuln_hint("static_sink:<label>")` with `:static` provenance. A sink is a
+  candidate and never a `vuln`; a spec pins that no label derives one.
 - profiler: richer observed crash triage (`ObservedFacts.triage_crash`).
   A crash is classified into a `vuln` class only from observation, in
   order: a proven input-carrying return-slot write (`sof`); an
