@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "augure/version"
+
 module AugureProfiler
-  VERSION = "0.0.3"
+  VERSION = Augure::VERSION
 end

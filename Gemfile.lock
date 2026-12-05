@@ -6,15 +6,15 @@ PATH
 PATH
   remote: mcp_server
   specs:
-    augure-mcp (0.1.0)
-      augure (~> 0.1)
+    augure-mcp (0.3.1)
+      augure (~> 0.3.1)
       mcp (~> 1.6)
 
 PATH
   remote: profiler
   specs:
-    augure-profiler (0.0.3)
-      augure (~> 0.1)
+    augure-profiler (0.3.1)
+      augure (~> 0.3.1)
       metasm (~> 1.0)
 
 GEM

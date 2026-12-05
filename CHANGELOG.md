@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- packaging: the three gems are released in lockstep from one source of
+  truth, `lib/augure/version.rb` (profiler 0.0.3 and mcp 0.1.0 become
+  0.3.1; both depend on `augure ~> <that version>`). The gemspecs list
+  files relative to their directory, ship no `docs/art/`, spec, tool or
+  dev file, add a LICENSE and README to the sub-gems, drop the duplicate
+  `homepage_uri` (the `gem build` warning) and set `bug_tracker_uri` and
+  `rubygems_mfa_required`. `spec/packaging_spec.rb` pins all of it, plus a
+  smoke test of every `exe/` entrypoint.
 - ci: the profiler sub-gem specs (`profiler/spec/`) now run in CI. A
   `profiler` job runs everything not tagged `:slow` on every PR and push;
   a `profiler-slow` job runs the two full-.text metasm specs
